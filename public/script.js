@@ -169,19 +169,27 @@ function matchTeams(m) {
     awayId: String(m?.visitante?.id ?? m?.time_visitante?.id ?? m?.away_team?.id ?? m?.time_fora?.id ?? "")
   };
 }
-function futureMatch(m) {
+function matchIsFinished(m) {
   const state = String(m?.status || m?.situacao || m?.status_partida || "").toLowerCase();
-  const done = ["finished", "encerrado", "finalizado", "cancelled", "cancelado"].some(x=>state.includes(x));
-  const date = m?.data_hora_realizacao || m?.data_hora || m?.kickoff_at || m?.data || m?.horario;
-  return !done && date && new Date(date).getTime() > Date.now();
+  return ["finished","encerrado","finalizado","ft","concluido","concluído","cancelled","cancelado"].some(x=>state.includes(x));
+}
+function matchDate(m) {
+  return m?.data_hora_realizacao || m?.data_hora || m?.kickoff_at || m?.data || m?.horario;
+}
+function matchRound(m) {
+  return m?.rodada_numero ?? m?.rodada ?? m?.round ?? m?.fase?.nome ?? m?.round_name;
 }
 function renderScenarios(payload) {
   const rows = scenarioRows(payload);
-  const allMatches = scenarioMatches(payload).filter(futureMatch).sort((a,b)=>{
-    const da = new Date(a.data_hora_realizacao || a.data_hora || a.kickoff_at || a.data || a.horario).getTime();
-    const db = new Date(b.data_hora_realizacao || b.data_hora || b.kickoff_at || b.data || b.horario).getTime();
+  // Não espera as partidas acontecerem: pega a próxima rodada ainda incompleta
+  // e cria antecipadamente todos os resultados hipotéticos dos jogos pendentes.
+  const calendar = scenarioMatches(payload).slice().sort((a,b)=>{
+    const da = new Date(matchDate(a) || 0).getTime();
+    const db = new Date(matchDate(b) || 0).getTime();
     return da-db;
   });
+  const unfinished = calendar.filter(m=>!matchIsFinished(m));
+  const allMatches = unfinished;
   if (!rows.length) throw new Error("Não consegui ler a classificação retornada pela API.");
   const vascoIndex = rows.findIndex(r=>/vasco/i.test(r.name));
   if (vascoIndex < 0) throw new Error("Vasco não apareceu na classificação da API.");
@@ -192,12 +200,12 @@ function renderScenarios(payload) {
     return;
   }
   const first = allMatches[0];
-  const round = first.rodada_numero ?? first.rodada ?? first.round ?? first.fase?.nome ?? first.round_name;
-  const firstDate = new Date(first.data_hora_realizacao || first.data_hora || first.kickoff_at || first.data || first.horario).getTime();
+  const round = matchRound(first);
+  const firstDate = new Date(matchDate(first) || 0).getTime();
   const nextRound = allMatches.filter(m=>{
-    const r = m.rodada_numero ?? m.rodada ?? m.round ?? m.fase?.nome ?? m.round_name;
+    const r = matchRound(m);
     if (round != null && r != null) return String(r)===String(round);
-    const d = new Date(m.data_hora_realizacao || m.data_hora || m.kickoff_at || m.data || m.horario).getTime();
+    const d = new Date(matchDate(m) || 0).getTime();
     return Math.abs(d-firstDate) <= 5*24*60*60*1000;
   });
   const near = rows.filter(r=>r.pos>=Math.max(1,rows[vascoIndex].pos-3) && r.pos<=rows[vascoIndex].pos+3);
@@ -259,8 +267,8 @@ function renderScenarios(payload) {
     const cells=s.outcomes.map((o,i)=>{
       const v=vars[i],t=v.t;
       const isHomeV=o===0, isDraw=o===1;
-      const resultLabel=isDraw?"Empata":(isHomeV?"Vence mandante":"Vence visitante");
       const homeV=/vasco/i.test(t.homeName), awayV=/vasco/i.test(t.awayName);
+      const resultLabel=isDraw?"Empate":(o===0?"Vitória "+t.homeName:"Vitória "+t.awayName);
       const cls=isDraw?"draw":((o===0&&homeV)||(o===2&&awayV)?"win":"lose");
       return `<td><span class="scenario-result ${cls}">${esc(resultLabel)}</span></td>`;
     }).join("");
