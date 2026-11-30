@@ -92,6 +92,21 @@ app.get("/api/fixtures", async (req, res) => {
   }
 });
 
+
+// Retorna a classificação e o calendário completo para a matriz automática de cenários.
+app.get("/api/scenarios", async (_req, res) => {
+  try {
+    const competition = await findBrasileirao();
+    const [table, matches] = await Promise.all([
+      cached("standings", () => api(`/campeonatos/${encodeURIComponent(competition.id)}/tabela`)),
+      cached("season-matches", () => api(`/campeonatos/${encodeURIComponent(competition.id)}/partidas`))
+    ]);
+    res.json({ competition, table, matches });
+  } catch (error) {
+    res.status(503).json({ error: error.message });
+  }
+});
+
 app.get("/api/live", async (_req, res) => {
   try {
     const data = await cached("live", () => api("/partidas/ao-vivo"));
