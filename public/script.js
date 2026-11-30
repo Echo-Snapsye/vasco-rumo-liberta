@@ -78,21 +78,31 @@ async function loadTable() {
     $("distance").textContent = Number.isFinite(target) ? `${Math.max(0,target-points)} pts` : "—";
   }
 }
+function renderMatches(matches, target) {
+  if (!matches.length) {
+    target.innerHTML = '<div class="loading">Nenhuma partida encontrada para hoje.</div>';
+    return;
+  }
+  target.innerHTML = matches.map(match => {
+    const home = match?.mandante?.nome || match?.home_team?.name || match?.time_casa?.nome || "Mandante";
+    const away = match?.visitante?.nome || match?.away_team?.name || match?.time_fora?.nome || "Visitante";
+    const date = match?.data_hora || match?.kickoff_at || match?.data || match?.horario;
+    const dateText = date ? new Date(date).toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"}) : "Hoje";
+    const state = statusLabel(match);
+    const stadium = match?.estadio?.nome || match?.venue?.name || "Brasileirão Série A";
+    return `<article class="match"><div class="match-top"><span>${esc(match?.rodada ? "RODADA "+match.rodada : dateText)}</span><span class="${state.includes("AO VIVO")?"live":""}">${esc(state)}</span></div><div class="teams"><span>${esc(home)}</span><span class="score">${esc(score(match))}</span><span class="away">${esc(away)}</span></div><div class="match-state">${esc(stadium)}</div></article>`;
+  }).join("");
+}
+async function loadResults() {
+  const payload = await request("/api/fixtures");
+  const matches = normMatches(payload);
+  renderMatches(matches, $("results"));
+  $("results-date").textContent = "Consulta atualizada: "+new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+}
 async function loadMatches() {
   const payload = await request("/api/fixtures");
   const matches = normMatches(payload);
-  if (!matches.length) {
-    $("matches").innerHTML = '<div class="loading">Nenhum jogo encontrado para hoje.</div>';
-  } else {
-    $("matches").innerHTML = matches.map(match => {
-      const home = match?.mandante?.nome || match?.home_team?.name || match?.time_casa?.nome || "Mandante";
-      const away = match?.visitante?.nome || match?.away_team?.name || match?.time_fora?.nome || "Visitante";
-      const date = match?.data_hora || match?.kickoff_at || match?.data || match?.horario;
-      const dateText = date ? new Date(date).toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"}) : "Hoje";
-      const state = statusLabel(match);
-      return `<article class="match"><div class="match-top"><span>${esc(match?.rodada ? "RODADA "+match.rodada : dateText)}</span><span class="${state.includes("AO VIVO")?"live":""}">${esc(state)}</span></div><div class="teams"><span>${esc(home)}</span><span class="score">${esc(score(match))}</span><span class="away">${esc(away)}</span></div><div class="match-state">${esc(match?.estadio?.nome || match?.venue?.name || "Brasileirão Série A")}</div></article>`;
-    }).join("");
-  }
+  renderMatches(matches, $("matches"));
   $("match-date").textContent = "Última consulta: "+new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
 }
 async function refresh() {
@@ -101,7 +111,7 @@ async function refresh() {
   $("notice").className = "notice";
   try {
     await loadStatus();
-    await Promise.all([loadTable(),loadMatches()]);
+    await Promise.all([loadTable(),loadMatches(),loadResults()]);
     $("notice").className = "notice success";
     $("notice").textContent = "Dados carregados. A frequência de atualização também depende da API.";
   } catch(error) {
@@ -113,6 +123,17 @@ async function refresh() {
   }
 }
 $("refresh").addEventListener("click", refresh);
+$("results-refresh").addEventListener("click", async () => {
+  const button = $("results-refresh"); button.disabled = true; button.textContent = "Atualizando…";
+  try { await loadResults(); } catch (error) { $("results").innerHTML = `<div class="loading">${esc(error.message)}</div>`; }
+  finally { button.disabled = false; button.textContent = "↻ Atualizar"; }
+});
+document.querySelectorAll(".site-tab").forEach(button => button.addEventListener("click", () => {
+  document.querySelectorAll(".site-tab").forEach(tab => tab.classList.toggle("active", tab === button));
+  document.querySelectorAll(".tab-view").forEach(view => view.classList.toggle("active", view.id === button.dataset.view));
+  if (button.dataset.view === "results-view") loadResults().catch(error => { $("results").innerHTML = `<div class="loading">${esc(error.message)}</div>`; });
+  if (button.dataset.view === "table-view") loadTable().catch(error => { $("table").innerHTML = `<tr><td colspan="8" class="loading">${esc(error.message)}</td></tr>`; });
+}));
 refresh();
-setInterval(loadMatches, 60000);
-setInterval(loadTable, 300000);
+setInterval(() => { loadMatches().catch(()=>{}); loadResults().catch(()=>{}); }, 60000);
+setInterval(() => loadTable().catch(()=>{}), 300000);
