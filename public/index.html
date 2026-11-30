@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111111">
+  <title>Vasco • Rumo à Libertadores</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="topline"></div>
+  <main class="wrap">
+    <header class="header">
+      <div class="crest" aria-label="Vasco">V</div>
+      <div class="brand">
+        <p class="eyebrow">CAMPEONATO BRASILEIRO • 2026</p>
+        <h1>Vasco <span>Rumo à Libertadores</span></h1>
+        <p class="sub">Acompanhe a caminhada cruzmaltina.</p>
+      </div>
+      <div id="connection" class="connection"><i></i> Verificando</div>
+    </header>
+
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">NOSSO OBJETIVO</p>
+        <h2>O caminho até<br><em>a América.</em></h2>
+        <p>Classificação, resultados e jogos do Brasileirão em um só lugar.</p>
+      </div>
+      <div class="hero-mark">CRVG</div>
+    </section>
+
+    <section class="stats">
+      <article class="stat"><span>Posição do Vasco</span><strong id="position">—</strong><small>na classificação</small></article>
+      <article class="stat"><span>Pontuação</span><strong id="points">—</strong><small id="record">Aguardando dados</small></article>
+      <article class="stat"><span>Distância do G7</span><strong id="distance">—</strong><small>estimativa pela tabela atual</small></article>
+    </section>
+
+    <section class="panel">
+      <div class="section-head">
+        <div><p class="eyebrow">AGENDA</p><h2>Jogos de hoje</h2></div>
+        <button id="refresh" class="refresh">↻ Atualizar</button>
+      </div>
+      <div id="matches" class="matches"><div class="loading">Carregando partidas…</div></div>
+      <p id="match-date" class="footnote"></p>
+    </section>
+
+    <section class="panel">
+      <div class="section-head"><div><p class="eyebrow">TABELA</p><h2>Brasileirão Série A</h2></div><span class="live-label">TEMPORADA 2026</span></div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>#</th><th>Clube</th><th>Pts</th><th>J</th><th>V</th><th>E</th><th>D</th><th>SG</th></tr></thead>
+          <tbody id="table"><tr><td colspan="8" class="loading">Buscando classificação…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+    <div id="notice" class="notice">Conectando à fonte de dados…</div>
+    <footer>Feito por torcedor, para torcedor. <span>Este projeto não é oficial do Vasco nem da CBF.</span></footer>
+  </main>
+  <script src="/script.js"></script>
+</body>
+</html>
