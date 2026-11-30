@@ -181,103 +181,75 @@ function matchRound(m) {
 }
 function renderScenarios(payload) {
   const rows = scenarioRows(payload);
-  // Não espera as partidas acontecerem: pega a próxima rodada ainda incompleta
-  // e cria antecipadamente todos os resultados hipotéticos dos jogos pendentes.
-  const calendar = scenarioMatches(payload).slice().sort((a,b)=>{
-    const da = new Date(matchDate(a) || 0).getTime();
-    const db = new Date(matchDate(b) || 0).getTime();
-    return da-db;
-  });
+  const calendar = scenarioMatches(payload).slice().sort((a,b)=>
+    new Date(matchDate(a)||0).getTime()-new Date(matchDate(b)||0).getTime());
   const unfinished = calendar.filter(m=>!matchIsFinished(m));
-  const allMatches = unfinished;
-  if (!rows.length) throw new Error("Não consegui ler a classificação retornada pela API.");
-  const vascoIndex = rows.findIndex(r=>/vasco/i.test(r.name));
-  if (vascoIndex < 0) throw new Error("Vasco não apareceu na classificação da API.");
-  if (!allMatches.length) {
-    $("scenario-summary").textContent = "Não há jogos futuros na temporada retornados pela API. Assim que houver partidas agendadas, os cenários serão montados aqui.";
-    $("scenarios").innerHTML = '<div class="loading">Sem partidas futuras para simular.</div>';
-    $("scenario-date").textContent = "Consulta: "+new Date().toLocaleString("pt-BR");
+  if(!rows.length) throw new Error("Classificação indisponível na API.");
+  const vasc=rows.find(r=>/vasco/i.test(r.name));
+  if(!vasc) throw new Error("Vasco não apareceu na classificação.");
+  if(!unfinished.length) {
+    $("scenario-summary").textContent="Não há partidas pendentes na temporada retornadas pela API.";
+    $("scenarios").innerHTML='<div class="loading">Aguardando próximos jogos.</div>';
+    $("scenario-date").textContent="";
     return;
   }
-  const first = allMatches[0];
-  const round = matchRound(first);
-  const firstDate = new Date(matchDate(first) || 0).getTime();
-  const nextRound = allMatches.filter(m=>{
-    const r = matchRound(m);
-    if (round != null && r != null) return String(r)===String(round);
-    const d = new Date(matchDate(m) || 0).getTime();
-    return Math.abs(d-firstDate) <= 5*24*60*60*1000;
+
+  // Próxima rodada: usa a rodada do primeiro jogo pendente, sem pedir ao visitante
+  // para escolher placares ou times.
+  const first=unfinished[0], round=matchRound(first), firstTime=new Date(matchDate(first)||0).getTime();
+  const roundMatches=unfinished.filter(m=>{
+    const r=matchRound(m);
+    if(round!=null&&r!=null) return String(r)===String(round);
+    return Math.abs(new Date(matchDate(m)||0).getTime()-firstTime)<72*60*60*1000;
   });
-  const near = rows.filter(r=>r.pos>=Math.max(1,rows[vascoIndex].pos-3) && r.pos<=rows[vascoIndex].pos+3);
-  let candidates = near.sort((a,b)=>Math.abs(a.pos-rows[vascoIndex].pos)-Math.abs(b.pos-rows[vascoIndex].pos)).slice(0,4);
-  if (!candidates.some(r=>/vasco/i.test(r.name))) candidates[candidates.length-1]=rows[vascoIndex];
-  candidates.sort((a,b)=>a.pos-b.pos);
-  const candidateIds = new Set(candidates.map(c=>c.id).filter(Boolean));
-  const candidateNames = new Set(candidates.map(c=>c.name.toLowerCase()));
-  const teamMatch = new Map();
-  for (const m of nextRound) {
+  const vpos=vasc.pos;
+  const near=rows.filter(r=>Math.abs(r.pos-vpos)<=4);
+  const candidates=[...near];
+  if(!candidates.some(r=>/vasco/i.test(r.name))) candidates.push(vasc);
+
+  const matches=[];
+  for(const m of roundMatches) {
     const t=matchTeams(m);
-    const home = candidateIds.has(t.homeId) || candidateNames.has(t.homeName.toLowerCase());
-    const away = candidateIds.has(t.awayId) || candidateNames.has(t.awayName.toLowerCase());
-    if (home) teamMatch.set(t.homeId || t.homeName.toLowerCase(), {m, side:"home", t});
-    if (away) teamMatch.set(t.awayId || t.awayName.toLowerCase(), {m, side:"away", t});
+    if(candidates.some(c=>c.name.toLowerCase()===t.homeName.toLowerCase()||c.id&&c.id===t.homeId) ||
+       candidates.some(c=>c.name.toLowerCase()===t.awayName.toLowerCase()||c.id&&c.id===t.awayId)) matches.push({m,t});
   }
-  const vars=[];
-  for (const c of candidates) {
-    const key = c.id || c.name.toLowerCase();
-    const found = teamMatch.get(key) || [...teamMatch.values()].find(v=>v.side==="home"?v.t.homeName.toLowerCase()===c.name.toLowerCase():v.t.awayName.toLowerCase()===c.name.toLowerCase());
-    if (found && !vars.some(v=>v.m===found.m)) vars.push({m:found.m, t:found.t});
-  }
-  if (!vars.length) throw new Error("Não encontrei os próximos jogos dos clubes próximos ao Vasco. Confira se a API fornece o calendário da temporada.");
-  const clubById = new Map();
-  for (const c of rows) { if(c.id) clubById.set(c.id,c); clubById.set(c.name.toLowerCase(),c); }
-  const matchVariableFor = new Map();
-  vars.forEach((v,i)=>{
-    const t=v.t;
-    const h=clubById.get(t.homeId)||clubById.get(t.homeName.toLowerCase());
-    const a=clubById.get(t.awayId)||clubById.get(t.awayName.toLowerCase());
-    if(h) matchVariableFor.set(h,i); if(a) matchVariableFor.set(a,i);
-  });
-  const total=3**vars.length;
-  if(total>1000) throw new Error("Muitos confrontos simultâneos para montar uma matriz legível.");
-  const scenarios=[];
+  // Prioriza confronto do Vasco e mantém até quatro jogos decisivos próximos.
+  matches.sort((a,b)=>(/vasco/i.test(a.t.homeName+a.t.awayName)?-1:0)-(/vasco/i.test(b.t.homeName+b.t.awayName)?-1:0));
+  const vars=matches.slice(0,4);
+  if(!vars.length) throw new Error("Não encontrei os confrontos da próxima rodada na API.");
+  const indexFor=(name,id)=>rows.findIndex(r=>(id&&r.id===id)||r.name.toLowerCase()===String(name).toLowerCase());
+  const total=3**vars.length, scenarios=[];
   for(let n=0;n<total;n++){
-    let value=n; const outcomes=[];
-    for(let i=0;i<vars.length;i++){outcomes.push(value%3);value=Math.floor(value/3);}
-    const projected=rows.map(r=>({...r, projectedPts:r.pts, projectedWins:r.wins, projectedGf:r.gf, projectedGa:r.ga}));
-    const byId=new Map(); projected.forEach(r=>{if(r.id)byId.set(r.id,r);byId.set(r.name.toLowerCase(),r);});
-    vars.forEach((v,i)=>{
-      const t=v.t, outcome=outcomes[i];
-      const home=byId.get(t.homeId)||byId.get(t.homeName.toLowerCase());
-      const away=byId.get(t.awayId)||byId.get(t.awayName.toLowerCase());
-      if(!home||!away)return;
-      if(outcome===0){home.projectedPts+=3;home.projectedWins++;home.projectedGf++;away.projectedGa++;}
-      else if(outcome===1){home.projectedPts++;away.projectedPts++;home.draws++;away.draws++;home.projectedGf++;home.projectedGa++;away.projectedGf++;away.projectedGa++;}
-      else {away.projectedPts+=3;away.projectedWins++;away.projectedGf++;home.projectedGa++;}
+    let x=n; const outcomes=[];
+    for(let i=0;i<vars.length;i++){outcomes.push(x%3);x=Math.floor(x/3);}
+    const proj=rows.map(r=>({...r,pp:r.pts,pw:r.wins,pgf:r.gf,pga:r.ga}));
+    vars.forEach(({t},i)=>{
+      const h=proj[indexFor(t.homeName,t.homeId)],a=proj[indexFor(t.awayName,t.awayId)];
+      if(!h||!a)return;
+      if(outcomes[i]===0){h.pp+=3;h.pw++;h.pgf++;a.pga++;}
+      else if(outcomes[i]===1){h.pp++;a.pp++;h.pgf++;h.pga++;a.pgf++;a.pga++;}
+      else{a.pp+=3;a.pw++;a.pgf++;h.pga++;}
     });
-    projected.sort((a,b)=>b.projectedPts-a.projectedPts||b.projectedWins-a.projectedWins||(b.projectedGf-b.projectedGa)-(a.projectedGf-a.projectedGa)||b.projectedGf-a.projectedGf||a.pos-b.pos);
-    const seventh=projected[6], eighth=projected[7];
-    scenarios.push({outcomes,seventh,eighth,vasco:projected.find(r=>/vasco/i.test(r.name)),projected});
+    proj.sort((a,b)=>b.pp-a.pp||b.pw-a.pw||(b.pgf-b.pga)-(a.pgf-a.pga)||b.pgf-a.pgf||a.pos-b.pos);
+    scenarios.push({outcomes,seventh:proj[6],eighth:proj[7],vascoPos:proj.findIndex(r=>/vasco/i.test(r.name))+1});
   }
-  const clubHeaders=vars.map(v=>{
-    const t=v.t; const isV=/vasco/i.test(t.homeName)||/vasco/i.test(t.awayName);
-    return `<th class="${isV?"scenario-vasco":""}">${esc(t.homeName)}<br><span> x </span>${esc(t.awayName)}</th>`;
-  }).join("");
+  const headers=vars.map(({t})=>`<th><div class="matrix-fixture">${esc(t.homeName)}<small> x ${esc(t.awayName)}</small></div></th>`).join("");
+  const cell=(outcome,t)=>{
+    const isHomeV=/vasco/i.test(t.homeName),isAwayV=/vasco/i.test(t.awayName);
+    let label,cls;
+    if(outcome===1){label="Empata";cls="matrix-draw";}
+    else if(outcome===0){label=isHomeV?"Vence":"Não vence";cls=isHomeV?"matrix-win":"matrix-no";}
+    else{label=isAwayV?"Vence":"Não vence";cls=isAwayV?"matrix-win":"matrix-no";}
+    return `<td><span class="matrix-result ${cls}">${label}</span></td>`;
+  };
   const body=scenarios.map(s=>{
-    const cells=s.outcomes.map((o,i)=>{
-      const v=vars[i],t=v.t;
-      const isHomeV=o===0, isDraw=o===1;
-      const homeV=/vasco/i.test(t.homeName), awayV=/vasco/i.test(t.awayName);
-      const resultLabel=isDraw?"Empate":(o===0?"Vitória "+t.homeName:"Vitória "+t.awayName);
-      const cls=isDraw?"draw":((o===0&&homeV)||(o===2&&awayV)?"win":"lose");
-      return `<td><span class="scenario-result ${cls}">${esc(resultLabel)}</span></td>`;
-    }).join("");
-    const pos=s.vasco? s.projected.findIndex(r=>/vasco/i.test(r.name))+1:"—";
-    return `<tr class="${pos<=7?"scenario-in":"scenario-out"}">${cells}<td class="scenario-team">${esc(s.seventh?.name||"—")}</td><td class="scenario-team">${esc(s.eighth?.name||"—")}</td><td class="scenario-position">${pos?pos+"º":"—"}</td></tr>`;
+    const results=s.outcomes.map((o,i)=>cell(o,vars[i].t)).join("");
+    const safeTeam=r=>r?`<td class="matrix-team">${esc(r.name)}</td>`:'<td class="matrix-team">—</td>';
+    return `<tr>${results}${safeTeam(s.seventh)}${safeTeam(s.eighth)}</tr>`;
   }).join("");
-  $("scenario-summary").innerHTML=`<strong>${scenarios.length} combinações</strong> para os jogos da rodada ${esc(round??"seguinte")} • <span>Vasco pode aparecer entre ${Math.min(...scenarios.map(s=>s.vasco? s.projected.findIndex(r=>/vasco/i.test(r.name))+1:20))}º e ${Math.max(...scenarios.map(s=>s.vasco? s.projected.findIndex(r=>/vasco/i.test(r.name))+1:1))}º nesta projeção</span>`;
-  $("scenarios").innerHTML=`<table class="scenario-table"><thead><tr>${clubHeaders}<th>7º lugar</th><th>8º lugar</th><th>Vasco</th></tr></thead><tbody>${body}</tbody></table>`;
-  $("scenario-date").textContent="Matriz recalculada: "+new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})+". Dados atualizados conforme a API.";
+  $("scenario-summary").innerHTML=`<strong>${scenarios.length} cenários automáticos</strong> · Rodada ${esc(round??"seguinte")} · Projeção recalculada conforme os jogos e a classificação`;
+  $("scenarios").innerHTML=`<table class="scenario-table photo-matrix"><thead><tr>${headers}<th class="matrix-rank">7º<br><small>pré-Libertadores</small></th><th class="matrix-rank second">8º<br><small>se virar G8</small></th></tr></thead><tbody>${body}</tbody></table>`;
+  $("scenario-date").textContent="Atualizado automaticamente: "+new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
 }
 async function loadScenarios() {
   const payload=await request("/api/scenarios");

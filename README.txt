@@ -25,3 +25,5 @@ API e endpoints adotados com base no material público da Dados Futebol:
 - /v1/partidas/ao-vivo
 
 A API pode ajustar seus parâmetros/formatos; se retornar erro, consulte a documentação atual do fornecedor.
+
+MATRIZ VISUAL: a aba Cenários usa automaticamente os jogos pendentes próximos ao Vasco e mostra os resultados hipotéticos em colunas, com a projeção de 7º e 8º lugares. Não exige seleção manual. A atualização depende dos dados disponíveis no provedor.

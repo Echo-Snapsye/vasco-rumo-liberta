@@ -11,15 +11,26 @@ app.use(express.static("public"));
 app.use(express.json());
 
 const cache = new Map();
-const CACHE_MS = 60_000;
+const CACHE_MS = 180_000;
 
 function cached(key, fn) {
   const item = cache.get(key);
+  if (item?.promise) return item.promise;
   if (item && Date.now() - item.at < CACHE_MS) return Promise.resolve(item.value);
-  return fn().then(value => {
+  const promise = fn().then(value => {
     cache.set(key, { at: Date.now(), value });
     return value;
+  }).catch(error => {
+    // Em caso de limite temporário da API, serve o último dado válido em vez
+    // de apagar a página inteira. A próxima chamada tenta atualizar novamente.
+    if (item && item.value !== undefined) return item.value;
+    throw error;
+  }).finally(() => {
+    const current=cache.get(key);
+    if(current?.promise===promise) cache.set(key,{at:item?.at||0,value:item?.value,promise:null});
   });
+  cache.set(key,{at:item?.at||0,value:item?.value,promise});
+  return promise;
 }
 
 async function api(path) {
