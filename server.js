@@ -11,25 +11,19 @@ app.use(express.static("public"));
 app.use(express.json());
 
 const cache = new Map();
-const CACHE_MS = 180_000;
+const inFlight = new Map();
+const CACHE_MS = 5 * 60_000;
 
-function cached(key, fn) {
+// Reaproveita a mesma consulta se duas abas/rotas pedirem o dado ao mesmo tempo.
+function cached(key, fn, ttl = CACHE_MS) {
   const item = cache.get(key);
-  if (item?.promise) return item.promise;
-  if (item && Date.now() - item.at < CACHE_MS) return Promise.resolve(item.value);
+  if (item && Date.now() - item.at < ttl) return Promise.resolve(item.value);
+  if (inFlight.has(key)) return inFlight.get(key);
   const promise = fn().then(value => {
     cache.set(key, { at: Date.now(), value });
     return value;
-  }).catch(error => {
-    // Em caso de limite temporário da API, serve o último dado válido em vez
-    // de apagar a página inteira. A próxima chamada tenta atualizar novamente.
-    if (item && item.value !== undefined) return item.value;
-    throw error;
-  }).finally(() => {
-    const current=cache.get(key);
-    if(current?.promise===promise) cache.set(key,{at:item?.at||0,value:item?.value,promise:null});
-  });
-  cache.set(key,{at:item?.at||0,value:item?.value,promise});
+  }).finally(() => inFlight.delete(key));
+  inFlight.set(key, promise);
   return promise;
 }
 
@@ -68,7 +62,7 @@ async function findBrasileirao() {
     });
     if (!found?.id) throw new Error(`Não encontrei o Brasileirão Série A ${SEASON} na lista da API.`);
     return found;
-  });
+  }, 6 * 60 * 60_000);
 }
 
 app.get("/api/status", (_req, res) => res.json({
@@ -81,9 +75,10 @@ app.get("/api/status", (_req, res) => res.json({
 app.get("/api/standings", async (_req, res) => {
   try {
     const competition = await findBrasileirao();
-    const data = await cached("standings", () => api(`/campeonatos/${encodeURIComponent(competition.id)}/tabela`));
+    const data = await cached("standings", () => api(`/campeonatos/${encodeURIComponent(competition.id)}/tabela`), 5 * 60_000);
     res.json({ competition, data });
   } catch (error) {
+    console.error("Falha na classificação:", error.message);
     res.status(503).json({ error: error.message });
   }
 });
@@ -95,25 +90,11 @@ app.get("/api/fixtures", async (req, res) => {
       timeZone: TIMEZONE, year: "numeric", month: "2-digit", day: "2-digit"
     }).format(new Date());
     const data = await cached(`fixtures:${date}`, () =>
-      api(`/campeonatos/${encodeURIComponent(competition.id)}/partidas?data=${encodeURIComponent(date)}&timezone=${encodeURIComponent(TIMEZONE)}`)
+      api(`/campeonatos/${encodeURIComponent(competition.id)}/partidas?data=${encodeURIComponent(date)}&timezone=${encodeURIComponent(TIMEZONE)}`), 2 * 60_000
     );
     res.json(data);
   } catch (error) {
-    res.status(503).json({ error: error.message });
-  }
-});
-
-
-// Retorna a classificação e o calendário completo para a matriz automática de cenários.
-app.get("/api/scenarios", async (_req, res) => {
-  try {
-    const competition = await findBrasileirao();
-    const [table, matches] = await Promise.all([
-      cached("standings", () => api(`/campeonatos/${encodeURIComponent(competition.id)}/tabela`)),
-      cached("season-matches", () => api(`/campeonatos/${encodeURIComponent(competition.id)}/partidas`))
-    ]);
-    res.json({ competition, table, matches });
-  } catch (error) {
+    console.error("Falha nos jogos:", error.message);
     res.status(503).json({ error: error.message });
   }
 });
