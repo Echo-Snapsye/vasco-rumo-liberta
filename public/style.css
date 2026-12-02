@@ -32,3 +32,5 @@
 .zone-legend-item{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
 .zone-legend-item .zone-band{height:15px;width:4px;flex-basis:4px}
 @media(max-width:700px){.zone-legend{gap:8px 13px;font-size:9px}.rank-cell{padding-left:6px!important}.form-dots{gap:4px}.form-dot{width:10px;height:10px;flex-basis:10px}}
+.signature{margin-top:10px;text-align:center;color:#8a8a8a;font-family:Georgia,"Times New Roman",serif;font-size:14px;font-style:italic;letter-spacing:.08em}
+.signature strong{color:var(--red);font-size:17px;font-weight:700}
