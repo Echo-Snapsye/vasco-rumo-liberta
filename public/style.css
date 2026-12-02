@@ -34,3 +34,8 @@
 @media(max-width:700px){.zone-legend{gap:8px 13px;font-size:9px}.rank-cell{padding-left:6px!important}.form-dots{gap:4px}.form-dot{width:10px;height:10px;flex-basis:10px}}
 .signature{margin-top:10px;text-align:center;color:#8a8a8a;font-family:Georgia,"Times New Roman",serif;font-size:14px;font-style:italic;letter-spacing:.08em}
 .signature strong{color:var(--red);font-size:17px;font-weight:700}
+.match-status{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.match-clock{display:inline-block;min-width:56px;padding:3px 6px;border:1px solid #403333;border-radius:5px;background:#242020;color:#fff;text-align:center;font:700 12px ui-monospace,SFMono-Regular,Consolas,monospace;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.match-clock.unavailable{min-width:auto;color:#aaa;font:700 9px Inter,Arial,sans-serif}
+.match-break{color:var(--gold);font-weight:800}
+@media(max-width:460px){.match-status{gap:5px}.match-clock{min-width:51px;padding:3px 4px;font-size:11px}}

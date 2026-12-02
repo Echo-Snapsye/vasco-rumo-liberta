@@ -18,7 +18,8 @@ const cacheTtl = {
   teams: 24 * 60 * 60_000,
   next: 6 * 60 * 60_000,
   recent: 12 * 60 * 60_000,
-  live: 15 * 60_000,
+  // This single feed covers every live fixture; ten minutes limits monthly use.
+  live: 10 * 60_000,
 };
 let rateLimitedUntil = 0;
 let rateLimitBackoff = 60_000;
@@ -225,10 +226,39 @@ app.get("/api/teams", async (_req, res) => {
 app.get("/api/matches/next", async (_req, res) => {
   try {
     const next = await loadNext();
-    const live = await loadLiveIfNearKickoff(next);
+    const [liveAttempt, recentAttempt] = await Promise.allSettled([loadLiveIfNearKickoff(next), loadRecent()]);
+    const live = liveAttempt.status === "fulfilled" ? liveAttempt.value : {
+      body: { data: [] }, stale: true, cachedAt: Date.now(), warning: safeErrorMessage(liveAttempt.reason),
+    };
+    const recent = recentAttempt.status === "fulfilled" ? recentAttempt.value : {
+      body: { data: [] }, stale: true, cachedAt: Date.now(), warning: safeErrorMessage(recentAttempt.reason),
+    };
     const merged = new Map();
-    for (const match of [...dataArray(next.body), ...dataArray(live.body)]) merged.set(String(match.id), match);
-    replyResource(res, { ...next, body: { ...next.body, data: [...merged.values()].sort((a, b) => matchKickoff(a) - matchKickoff(b)), liveUpdatedAt: live.cachedAt, liveStale: live.stale, warning: live.warning || next.warning } });
+    for (const match of dataArray(next.body)) {
+      merged.set(String(match.id), { ...match, clockUpdatedAt: next.cachedAt });
+    }
+    for (const match of dataArray(live.body)) {
+      merged.set(String(match.id), { ...match, clockUpdatedAt: live.cachedAt });
+    }
+    for (const match of dataArray(recent.body)) {
+      if (match.status === "finished" && merged.has(String(match.id))) {
+        merged.set(String(match.id), { ...match, clockUpdatedAt: recent.cachedAt });
+      }
+    }
+    replyResource(res, {
+      ...next,
+      stale: next.stale || live.stale || recent.stale,
+      cachedAt: Math.max(next.cachedAt, live.cachedAt, recent.cachedAt),
+      warning: live.warning || recent.warning || next.warning,
+      body: {
+        ...next.body,
+        data: [...merged.values()].sort((a, b) => matchKickoff(a) - matchKickoff(b)),
+        liveUpdatedAt: live.cachedAt,
+        liveStale: live.stale,
+        recentUpdatedAt: recent.cachedAt,
+        warning: live.warning || recent.warning || next.warning,
+      },
+    });
   } catch (error) { routeError(res, error); }
 });
 

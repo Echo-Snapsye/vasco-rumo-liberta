@@ -1,8 +1,11 @@
 import { buildScenarioPage } from "/scenario-engine.js";
 import { buildZoneLegend, getFormResults, getZoneInfo } from "/standings-ui.js?v=zone-form-fix-1";
+import { formatMatchClock, matchClockId, normalizeMatchStatus, syncMatchClock } from "/match-clock.js?v=match-clock-1";
 
 const $ = id => document.getElementById(id);
 const state = { season: "2026", teams: [], standings: null, next: null, recent: null, scenarios: null, scenarioPage: 1, apiConnected: false };
+const matchClocks = new Map();
+let autoRefreshTimer = null;
 const esc = value => String(value ?? "").replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
 
 async function request(url, options = {}) {
@@ -43,8 +46,9 @@ function matchScore(match) {
   return home == null || away == null ? "– : –" : `${home} : ${away}`;
 }
 function statusLabel(match) {
-  const status = String(match?.status || "scheduled").toLowerCase();
-  if (status === "live" || status === "halftime") return "● AO VIVO";
+  const status = normalizeMatchStatus(match?.status);
+  if (status === "live") return "● AO VIVO";
+  if (status === "halftime") return "INTERVALO";
   if (status === "finished") return "ENCERRADO";
   if (status === "postponed") return "ADIADO";
   if (status === "cancelled") return "CANCELADO";
@@ -61,17 +65,68 @@ function renderMatchCards(matches, target, emptyText) {
     target.innerHTML = `<div class="loading">${esc(emptyText)}</div>`;
     return;
   }
+  const now = performance.now();
   target.innerHTML = matches.map(match => {
     const date = dateTime(match.kickoff);
     const status = statusLabel(match);
+    const statusKey = normalizeMatchStatus(match.status);
+    const clockId = matchClockId(match);
+    const clock = syncMatchClock(match, matchClocks.get(clockId), now);
+    matchClocks.set(clockId, clock);
     const round = match.round == null ? "Brasileirão Série A" : `RODADA ${match.round}`;
-    const statusClass = status.includes("AO VIVO") ? "live" : "";
+    const statusMarkup = statusKey === "live"
+      ? '<span class="live">● AO VIVO</span>'
+      : statusKey === "halftime"
+        ? '<span class="match-break">INTERVALO</span>'
+        : `<span>${esc(status)}</span>`;
+    const clockMarkup = statusKey === "live" || statusKey === "halftime"
+      ? `<span class="match-clock${clock.baseSeconds == null ? " unavailable" : ""}" data-match-clock-id="${esc(clockId)}" title="${clock.baseSeconds == null ? "A API não informou o minuto da partida" : "Tempo sincronizado pelo minuto oficial da API"}">${esc(formatMatchClock(clock, now))}</span>`
+      : "";
     return `<article class="match">
-      <div class="match-top"><span>${esc(round)} · ${esc(date)}</span><span class="${statusClass}">${esc(status)}</span></div>
+      <div class="match-top"><span>${esc(round)} · ${esc(date)}</span><span class="match-status">${statusMarkup}${clockMarkup}</span></div>
       <div class="teams">${renderTeam(match.homeTeam)}<span class="score">${esc(matchScore(match))}</span>${renderTeam(match.awayTeam, true)}</div>
       <div class="match-state">${esc(match.venue || "Brasileirão Série A")}</div>
     </article>`;
   }).join("");
+  tickMatchClocks();
+}
+
+function tickMatchClocks() {
+  const now = performance.now();
+  document.querySelectorAll("[data-match-clock-id]").forEach(node => {
+    const clock = matchClocks.get(node.dataset.matchClockId);
+    if (clock) node.textContent = formatMatchClock(clock, now);
+  });
+}
+
+function nearMatchWindow() {
+  const now = Date.now();
+  return dataRows(state.next).some(match => {
+    const status = normalizeMatchStatus(match.status);
+    if (status === "live" || status === "halftime") return true;
+    const kickoff = Date.parse(match.kickoff || "");
+    return Number.isFinite(kickoff) && kickoff >= now - 3 * 60 * 60_000 && kickoff <= now + 3 * 60 * 60_000;
+  });
+}
+
+function imminentMatchWindow() {
+  const now = Date.now();
+  return dataRows(state.next).some(match => {
+    const kickoff = Date.parse(match.kickoff || "");
+    return Number.isFinite(kickoff) && kickoff >= now - 10 * 60_000 && kickoff <= now + 10 * 60_000;
+  });
+}
+
+function scheduleAutoRefresh() {
+  clearTimeout(autoRefreshTimer);
+  const delay = imminentMatchWindow() ? 60_000 : nearMatchWindow() ? 5 * 60_000 : 15 * 60_000;
+  autoRefreshTimer = setTimeout(() => {
+    if (document.visibilityState === "visible") {
+      loadInitial().catch(error => setNotice(error.message, "error")).finally(scheduleAutoRefresh);
+    } else {
+      scheduleAutoRefresh();
+    }
+  }, delay);
 }
 
 function renderStandings() {
@@ -203,6 +258,7 @@ async function manualRefresh() {
   } finally {
     button.disabled = false;
     button.textContent = "↻ Atualizar";
+    scheduleAutoRefresh();
   }
 }
 
@@ -218,9 +274,13 @@ loadInitial().catch(error => {
   setConnection(false, "Dados indisponíveis");
   setNotice(error.message, "error");
   showSectionErrors(error.message);
-});
+}).finally(scheduleAutoRefresh);
 
 // O servidor decide se o cache expirou; as consultas do navegador não atingem a RapidAPI diretamente.
-setInterval(() => {
-  if (document.visibilityState === "visible") loadInitial().catch(error => setNotice(error.message, "error"));
-}, 15 * 60_000);
+setInterval(tickMatchClocks, 1000);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  tickMatchClocks();
+  clearTimeout(autoRefreshTimer);
+  loadInitial().catch(error => setNotice(error.message, "error")).finally(scheduleAutoRefresh);
+});
