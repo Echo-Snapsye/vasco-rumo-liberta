@@ -1,4 +1,5 @@
 import { buildScenarioPage } from "/scenario-engine.js";
+import { buildZoneLegend, getFormResults, getZoneInfo } from "/standings-ui.js";
 
 const $ = id => document.getElementById(id);
 const state = { season: "2026", teams: [], standings: null, next: null, recent: null, scenarios: null, scenarioPage: 1, apiConnected: false };
@@ -80,14 +81,20 @@ function renderStandings() {
   table.innerHTML = rows.map(row => {
     const team = row.team || {};
     const vasco = /vasco/i.test(nameOf(team));
+    const zone = getZoneInfo(row.zone);
     const crest = teamLogoById(team.id);
     const logo = crest ? `<img class="team-logo" src="${esc(crest)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : "";
+    const form = getFormResults(row.form);
+    const formDots = form.length
+      ? `<span class="form-dots" role="list" aria-label="Forma recente fornecida pela API">${form.map(result => `<span class="form-dot ${result.className}" role="listitem" title="${result.label}" aria-label="${result.label}"></span>`).join("")}</span>`
+      : `<span class="form-empty" title="A API não informou resultados recentes">—</span>`;
     return `<tr class="${vasco ? "vasco" : ""}">
-      <td>${esc(row.position)}</td><td class="club"><span class="team-label">${logo}<span>${esc(nameOf(team))}</span></span></td>
+      <td class="rank-cell"><span class="rank-display"><span class="zone-band ${zone.className}" title="${esc(zone.label)}" aria-label="${esc(zone.label)}"></span><span>${esc(row.position)}</span></span></td><td class="club"><span class="team-label">${logo}<span>${esc(nameOf(team))}</span></span></td>
       <td class="num">${esc(row.points)}</td><td class="num">${esc(row.played)}</td><td class="num">${esc(row.won)}</td><td class="num">${esc(row.drawn)}</td><td class="num">${esc(row.lost)}</td>
-      <td class="num">${esc(row.goalsFor)}</td><td class="num">${esc(row.goalsAgainst)}</td><td class="num">${esc(row.goalDiff)}</td><td><span class="zone-label">${esc(row.zone || "—")}</span></td>
+      <td class="num">${esc(row.goalsFor)}</td><td class="num">${esc(row.goalsAgainst)}</td><td class="num">${esc(row.goalDiff)}</td><td class="form-cell">${formDots}</td>
     </tr>`;
   }).join("");
+  $("zone-legend").innerHTML = buildZoneLegend(rows).map(zone => `<span class="zone-legend-item"><i class="zone-band ${zone.className}" aria-hidden="true"></i><span>${esc(zone.label)}${zone.ranks ? ` · ${esc(zone.ranks)}` : ""}</span></span>`).join("");
   const vasco = rows.find(row => /vasco/i.test(nameOf(row.team)));
   if (vasco) {
     $("position").textContent = `${vasco.position}º`;
