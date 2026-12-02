@@ -21,6 +21,13 @@ test("forma usa somente os resultados W/D/L informados pela API", () => {
   assert.deepEqual(getFormResults("W?DL"), []);
 });
 
+test("zona e forma são campos independentes e não se substituem", () => {
+  const row = { zone: "copa-sudamericana", form: "WWWLW" };
+  assert.equal(getZoneInfo(row.zone).key, "sudamericana");
+  assert.deepEqual(getFormResults(row.form).map(item => item.result), ["W", "W", "W", "L", "W"]);
+  assert.deepEqual(getFormResults(row.zone), []);
+});
+
 test("gera faixas da legenda dinamicamente das zonas e posições recebidas", () => {
   const rows = [
     ...Array.from({ length: 5 }, (_, i) => ({ position: i + 1, zone: "copa-libertadores" })),

@@ -1,5 +1,5 @@
 import { buildScenarioPage } from "/scenario-engine.js";
-import { buildZoneLegend, getFormResults, getZoneInfo } from "/standings-ui.js";
+import { buildZoneLegend, getFormResults, getZoneInfo } from "/standings-ui.js?v=zone-form-fix-1";
 
 const $ = id => document.getElementById(id);
 const state = { season: "2026", teams: [], standings: null, next: null, recent: null, scenarios: null, scenarioPage: 1, apiConnected: false };
