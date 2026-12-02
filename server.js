@@ -1,111 +1,273 @@
 import express from "express";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const app = express();
-const PORT = process.env.PORT || 3000;
-const API_KEY = process.env.DADOS_FUTEBOL_KEY;
-const API_BASE = (process.env.DADOS_FUTEBOL_BASE_URL || "https://api.dadosfutebol.com.br/v1").replace(/\/$/, "");
+const PORT = Number(process.env.PORT) || 3000;
 const SEASON = process.env.BRASILEIRAO_SEASON || "2026";
+const RAPIDAPI_KEY = process.env.RAPIDAPI_KEY;
+const RAPIDAPI_HOST = process.env.RAPIDAPI_HOST || "brasileirao-serie-a.p.rapidapi.com";
+const API_BASE = `https://${RAPIDAPI_HOST}`;
 const TIMEZONE = "America/Sao_Paulo";
-
-app.use(express.static("public"));
-app.use(express.json());
+const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "public");
 
 const cache = new Map();
 const inFlight = new Map();
-const CACHE_MS = 5 * 60_000;
+const cacheTtl = {
+  standings: 6 * 60 * 60_000,
+  teams: 24 * 60 * 60_000,
+  next: 6 * 60 * 60_000,
+  recent: 12 * 60 * 60_000,
+  live: 15 * 60_000,
+};
+let rateLimitedUntil = 0;
+let rateLimitBackoff = 60_000;
+let lastManualRefresh = 0;
 
-// Reaproveita a mesma consulta se duas abas/rotas pedirem o dado ao mesmo tempo.
-function cached(key, fn, ttl = CACHE_MS) {
-  const item = cache.get(key);
-  if (item && Date.now() - item.at < ttl) return Promise.resolve(item.value);
-  if (inFlight.has(key)) return inFlight.get(key);
-  const promise = fn().then(value => {
-    cache.set(key, { at: Date.now(), value });
-    return value;
-  }).finally(() => inFlight.delete(key));
-  inFlight.set(key, promise);
-  return promise;
-}
-
-async function api(path) {
-  if (!API_KEY) throw new Error("Chave ausente. Configure DADOS_FUTEBOL_KEY nas variáveis de ambiente do Render.");
-  const response = await fetch(`${API_BASE}${path}`, {
-    headers: { Authorization: `Bearer ${API_KEY}`, Accept: "application/json" }
-  });
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const detail = body?.message || body?.error || `HTTP ${response.status}`;
-    throw new Error(`Dados Futebol: ${detail}`);
+class ProviderError extends Error {
+  constructor(status, retryAfterMs = 0) {
+    super("Falha ao consultar a API de futebol.");
+    this.status = status;
+    this.retryAfterMs = retryAfterMs;
   }
-  if (body?.error) throw new Error(typeof body.error === "string" ? body.error : JSON.stringify(body.error));
-  return body?.data ?? body;
 }
 
-function unwrapList(value) {
-  if (Array.isArray(value)) return value;
-  if (Array.isArray(value?.campeonatos)) return value.campeonatos;
-  if (Array.isArray(value?.classificacao)) return value.classificacao;
-  if (Array.isArray(value?.partidas)) return value.partidas;
-  return [];
+function safeErrorMessage(error) {
+  if (error?.status === 429) return "A RapidAPI limitou as consultas. Os dados em cache continuam disponíveis; tente novamente mais tarde.";
+  if (error?.status === 401 || error?.status === 403) return "A API recusou a credencial ou o plano atual. Confira RAPIDAPI_KEY e a assinatura no Render.";
+  if (error?.status === 503 && !RAPIDAPI_KEY) return "API não configurada no servidor. Defina RAPIDAPI_KEY nas variáveis de ambiente.";
+  if (error?.name === "TimeoutError" || error?.name === "AbortError") return "A API demorou para responder. Tente novamente mais tarde.";
+  return "Não foi possível carregar os dados do Brasileirão agora. Tente novamente mais tarde.";
 }
 
-async function findBrasileirao() {
-  return cached("competition", async () => {
-    const competitions = unwrapList(await api("/campeonatos"));
-    const found = competitions.find(item => {
-      const name = String(item.nome || item.name || "").normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
-      const season = String(item.temporada ?? item.season ?? "");
-      return (name.includes("brasileirao") || name.includes("brasileiro serie a")) && season.includes(SEASON);
-    }) || competitions.find(item => {
-      const name = String(item.nome || item.name || "").toLowerCase();
-      return name.includes("serie a") && (String(item.temporada ?? item.season ?? "").includes(SEASON));
+function retryAfter(response) {
+  const value = response.headers.get("retry-after");
+  if (!value) return 0;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000);
+  const date = Date.parse(value);
+  return Number.isFinite(date) ? Math.max(0, date - Date.now()) : 0;
+}
+
+async function providerGet(endpoint) {
+  if (!RAPIDAPI_KEY) throw new ProviderError(503);
+  if (Date.now() < rateLimitedUntil) throw new ProviderError(429, rateLimitedUntil - Date.now());
+
+  let response;
+  try {
+    response = await fetch(`${API_BASE}${endpoint}`, {
+      headers: {
+        "X-RapidAPI-Key": RAPIDAPI_KEY,
+        "X-RapidAPI-Host": RAPIDAPI_HOST,
+        Accept: "application/json",
+      },
+      signal: AbortSignal.timeout(12_000),
     });
-    if (!found?.id) throw new Error(`Não encontrei o Brasileirão Série A ${SEASON} na lista da API.`);
-    return found;
-  }, 6 * 60 * 60_000);
+  } catch (error) {
+    if (error?.name === "TimeoutError" || error?.name === "AbortError") throw error;
+    throw new ProviderError(502);
+  }
+
+  if (response.status === 429) {
+    const wait = Math.max(retryAfter(response), rateLimitBackoff);
+    rateLimitedUntil = Date.now() + wait;
+    rateLimitBackoff = Math.min(rateLimitBackoff * 2, 30 * 60_000);
+    throw new ProviderError(429, wait);
+  }
+  if (!response.ok) throw new ProviderError(response.status);
+
+  let body;
+  try { body = await response.json(); }
+  catch { throw new ProviderError(502); }
+  if (body?.error) throw new ProviderError(502);
+  rateLimitBackoff = 60_000;
+  return body;
 }
 
+function hasFresh(entry) {
+  return entry && entry.expiresAt > Date.now();
+}
+
+async function cached(key, loader, ttl = cacheTtl[key], { force = false } = {}) {
+  const old = cache.get(key);
+  if (!force && hasFresh(old)) return { body: old.body, stale: false, cachedAt: old.cachedAt };
+  if (inFlight.has(key)) return inFlight.get(key);
+
+  const pending = (async () => {
+    try {
+      const body = await loader();
+      const ttlMs = typeof ttl === "function" ? ttl(body) : ttl;
+      const entry = { body, cachedAt: Date.now(), expiresAt: Date.now() + ttlMs };
+      cache.set(key, entry);
+      return { body, stale: false, cachedAt: entry.cachedAt };
+    } catch (error) {
+      if (old) return { body: old.body, stale: true, cachedAt: old.cachedAt, warning: safeErrorMessage(error) };
+      throw error;
+    } finally {
+      inFlight.delete(key);
+    }
+  })();
+  inFlight.set(key, pending);
+  return pending;
+}
+
+function seasonQuery(extra = {}) {
+  const params = new URLSearchParams({ season: SEASON, ...extra });
+  return `?${params.toString()}`;
+}
+
+function dataArray(body) {
+  return Array.isArray(body?.data) ? body.data : [];
+}
+
+function inMatchWindow() {
+  const matches = dataArray(cache.get("next")?.body);
+  const now = Date.now();
+  return matches.some(match => {
+    const time = matchKickoff(match);
+    return match?.status === "live" || match?.status === "halftime" || (Number.isFinite(time) && time >= now - 6 * 60 * 60_000 && time <= now + 24 * 60 * 60_000);
+  });
+}
+
+function nextCacheDuration(body) {
+  const now = Date.now();
+  const matches = dataArray(body);
+  const near = matches.some(match => {
+    const time = matchKickoff(match);
+    return match?.status === "live" || match?.status === "halftime" || (Number.isFinite(time) && time >= now - 6 * 60 * 60_000 && time <= now + 24 * 60 * 60_000);
+  });
+  return near ? 15 * 60_000 : cacheTtl.next;
+}
+
+async function loadStandings(force = false) {
+  if (!hasFresh(cache.get("next")) || force) await loadNext(force);
+  const ttl = inMatchWindow() ? 15 * 60_000 : cacheTtl.standings;
+  return cached("standings", () => providerGet(`/standings${seasonQuery()}`), ttl, { force });
+}
+
+async function loadTeams(force = false) {
+  return cached("teams", () => providerGet(`/teams${seasonQuery()}`), cacheTtl.teams, { force });
+}
+
+async function loadNext(force = false) {
+  const result = await cached("next", () => providerGet(`/matches/next${seasonQuery()}`), nextCacheDuration, { force });
+  return result;
+}
+
+function localDate(offsetDays = 0) {
+  const date = new Date(Date.now() + offsetDays * 86_400_000);
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: TIMEZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+async function loadRecent(force = false) {
+  if (!hasFresh(cache.get("next")) || force) await loadNext(force);
+  const query = seasonQuery({ status: "finished", from: localDate(-30), to: localDate(), limit: "100" });
+  const ttl = inMatchWindow() ? 15 * 60_000 : cacheTtl.recent;
+  return cached("recent", () => providerGet(`/matches${query}`), ttl, { force });
+}
+
+function matchKickoff(match) {
+  const time = Date.parse(match?.kickoff || "");
+  return Number.isFinite(time) ? time : NaN;
+}
+
+async function loadLiveIfNearKickoff(nextPayload) {
+  const matches = dataArray(nextPayload?.body);
+  const now = Date.now();
+  const near = matches.some(match => {
+    const kickoff = matchKickoff(match);
+    return match?.status === "live" || match?.status === "halftime" || (Number.isFinite(kickoff) && kickoff >= now - 3 * 60 * 60_000 && kickoff <= now + 3 * 60 * 60_000);
+  });
+  if (!near) return { body: { data: [], meta: { season: SEASON } }, stale: false, cachedAt: Date.now() };
+  return cached("live", () => providerGet(`/matches/live${seasonQuery()}`), cacheTtl.live);
+}
+
+function replyResource(res, result) {
+  res.set("Cache-Control", "no-store");
+  res.json({ ...result.body, stale: result.stale, updatedAt: result.cachedAt, warning: result.warning || null });
+}
+
+function routeError(res, error) {
+  const status = error?.status === 429 ? 429 : error?.status === 401 || error?.status === 403 ? 502 : 503;
+  res.set("Cache-Control", "no-store");
+  res.status(status).json({ error: safeErrorMessage(error), retryAfterSeconds: error?.retryAfterMs ? Math.ceil(error.retryAfterMs / 1000) : null });
+}
+
+app.disable("x-powered-by");
+app.use(express.static(PUBLIC_DIR, { maxAge: "1h", etag: true }));
+app.use(express.json({ limit: "16kb" }));
+
+app.get("/api/health", (_req, res) => res.json({ ok: true }));
 app.get("/api/status", (_req, res) => res.json({
-  configured: Boolean(API_KEY),
-  provider: "Dados Futebol",
+  ok: true,
+  configured: Boolean(RAPIDAPI_KEY),
+  provider: "RapidAPI • Brasileirão Série A",
   season: SEASON,
-  competition: "Brasileirão Série A"
+  timezone: TIMEZONE,
+  cache: { standingsMinutes: cacheTtl.standings / 60_000, fixturesMinutes: cacheTtl.next / 60_000 },
 }));
 
 app.get("/api/standings", async (_req, res) => {
-  try {
-    const competition = await findBrasileirao();
-    const data = await cached("standings", () => api(`/campeonatos/${encodeURIComponent(competition.id)}/tabela`), 5 * 60_000);
-    res.json({ competition, data });
-  } catch (error) {
-    console.error("Falha na classificação:", error.message);
-    res.status(503).json({ error: error.message });
-  }
+  try { replyResource(res, await loadStandings()); }
+  catch (error) { routeError(res, error); }
 });
 
-app.get("/api/fixtures", async (req, res) => {
-  try {
-    const competition = await findBrasileirao();
-    const date = req.query.date || new Intl.DateTimeFormat("en-CA", {
-      timeZone: TIMEZONE, year: "numeric", month: "2-digit", day: "2-digit"
-    }).format(new Date());
-    const data = await cached(`fixtures:${date}`, () =>
-      api(`/campeonatos/${encodeURIComponent(competition.id)}/partidas?data=${encodeURIComponent(date)}&timezone=${encodeURIComponent(TIMEZONE)}`), 2 * 60_000
-    );
-    res.json(data);
-  } catch (error) {
-    console.error("Falha nos jogos:", error.message);
-    res.status(503).json({ error: error.message });
-  }
+app.get("/api/teams", async (_req, res) => {
+  try { replyResource(res, await loadTeams()); }
+  catch (error) { routeError(res, error); }
 });
 
-app.get("/api/live", async (_req, res) => {
+app.get("/api/matches/next", async (_req, res) => {
   try {
-    const data = await cached("live", () => api("/partidas/ao-vivo"));
-    res.json(data);
-  } catch (error) {
-    res.status(503).json({ error: error.message });
-  }
+    const next = await loadNext();
+    const live = await loadLiveIfNearKickoff(next);
+    const merged = new Map();
+    for (const match of [...dataArray(next.body), ...dataArray(live.body)]) merged.set(String(match.id), match);
+    replyResource(res, { ...next, body: { ...next.body, data: [...merged.values()].sort((a, b) => matchKickoff(a) - matchKickoff(b)), liveUpdatedAt: live.cachedAt, liveStale: live.stale, warning: live.warning || next.warning } });
+  } catch (error) { routeError(res, error); }
 });
 
-app.listen(PORT, () => console.log(`Vasco Live novo iniciado na porta ${PORT}`));
+app.get("/api/matches/recent", async (_req, res) => {
+  try {
+    const result = await loadRecent();
+    const body = { ...result.body, data: dataArray(result.body).sort((a, b) => matchKickoff(b) - matchKickoff(a)) };
+    replyResource(res, { ...result, body });
+  } catch (error) { routeError(res, error); }
+});
+
+app.get("/api/scenarios", async (_req, res) => {
+  try {
+    const [standings, next] = await Promise.all([loadStandings(), loadNext()]);
+    res.set("Cache-Control", "no-store");
+    res.json({ standings: standings.body, matches: next.body, stale: standings.stale || next.stale, warning: standings.warning || next.warning || null, updatedAt: Math.min(standings.cachedAt, next.cachedAt) });
+  } catch (error) { routeError(res, error); }
+});
+
+app.post("/api/refresh", async (_req, res) => {
+  const now = Date.now();
+  if (now - lastManualRefresh < 60_000) {
+    res.status(429).json({ error: "A atualização manual foi limitada para proteger a cota da API. Aguarde um minuto." });
+    return;
+  }
+  lastManualRefresh = now;
+  try {
+    const [standings, next, recent] = await Promise.all([
+      loadStandings(true), loadNext(true), loadRecent(true),
+    ]);
+    res.set("Cache-Control", "no-store");
+    res.json({ ok: true, updatedAt: Date.now(), stale: standings.stale || next.stale || recent.stale });
+  } catch (error) { routeError(res, error); }
+});
+
+app.use("/api", (_req, res) => res.status(404).json({ error: "Rota de dados não encontrada." }));
+
+if (process.env.NODE_ENV !== "test") {
+  app.listen(PORT, () => console.log(`Vasco: Rumo à Libertadores ativo na porta ${PORT}`));
+}
+
+export { app };

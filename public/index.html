@@ -1,19 +1,109 @@
 <!doctype html>
 <html lang="pt-BR">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#111111">
-  <title>Vasco • Rumo à Libertadores</title><link rel="stylesheet" href="/style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080808">
+  <meta name="description" content="Classificação, jogos, resultados e cenários do Vasco no Brasileirão Série A.">
+  <title>Vasco: Rumo à Libertadores</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
 </head>
-<body><div class="topline"></div><main class="wrap">
-  <header class="header"><div class="crest" aria-label="Vasco">V</div><div class="brand"><p class="eyebrow">CAMPEONATO BRASILEIRO • 2026</p><h1>Vasco <span>Rumo à Libertadores</span></h1><p class="sub">Acompanhe a caminhada cruzmaltina.</p></div><div id="connection" class="connection"><i></i> Verificando</div></header>
-  <section class="hero"><div class="hero-copy"><p class="eyebrow">NOSSO OBJETIVO</p><h2>O caminho até<br><em>a América.</em></h2><p>Classificação, resultados e jogos do Brasileirão em um só lugar.</p></div><div class="hero-mark">CRVG</div></section>
-  <nav class="site-tabs" aria-label="Navegação do campeonato"><button class="site-tab active" data-view="home">Início</button><button class="site-tab" data-view="table-view">Classificação</button><button class="site-tab" data-view="results-view">Resultados</button><button class="site-tab" data-view="scenarios-view">Cenários</button></nav>
-  <div id="home" class="tab-view active">
-    <section class="stats"><article class="stat"><span>Posição do Vasco</span><strong id="position">—</strong><small>na classificação</small></article><article class="stat"><span>Pontuação</span><strong id="points">—</strong><small id="record">Aguardando dados</small></article><article class="stat"><span>Distância do G7</span><strong id="distance">—</strong><small>estimativa pela tabela atual</small></article></section>
-    <section class="panel"><div class="section-head"><div><p class="eyebrow">AGENDA</p><h2>Jogos de hoje</h2></div><button id="refresh" class="refresh">↻ Atualizar</button></div><div id="matches" class="matches"><div class="loading">Carregando partidas…</div></div><p id="match-date" class="footnote"></p></section>
-  </div>
-  <div id="table-view" class="tab-view"><section class="panel"><div class="section-head"><div><p class="eyebrow">TABELA</p><h2>Brasileirão Série A</h2></div><span class="live-label">TEMPORADA 2026</span></div><div class="table-scroll"><table><thead><tr><th>#</th><th>Clube</th><th>Pts</th><th>J</th><th>V</th><th>E</th><th>D</th><th>SG</th></tr></thead><tbody id="table"><tr><td colspan="8" class="loading">Buscando classificação…</td></tr></tbody></table></div></section></div>
-  <div id="results-view" class="tab-view"><section class="panel"><div class="section-head"><div><p class="eyebrow">PLACARES</p><h2>Resultados dos jogos</h2></div><button id="results-refresh" class="refresh">↻ Atualizar</button></div><p class="results-help">Jogos consultados para hoje. Os placares e o status são atualizados automaticamente; partidas finalizadas aparecem como encerradas.</p><div id="results" class="matches"><div class="loading">Carregando resultados…</div></div><p id="results-date" class="footnote"></p></section></div>
-  <div id="scenarios-view" class="tab-view"><section class="panel scenario-panel"><div class="section-head"><div><p class="eyebrow">PROJEÇÃO AUTOMÁTICA</p><h2>Cenários da rodada</h2></div><button id="scenarios-refresh" class="refresh">↻ Atualizar</button></div><p class="results-help">A matriz aparece antes dos jogos começarem: combina todos os resultados possíveis da próxima rodada e mostra quem ficaria em 7º e 8º em cada cenário. Quando partidas forem encerradas, a classificação real e os jogos pendentes alimentam uma nova matriz automaticamente.</p><div id="scenario-summary" class="scenario-summary">Calculando cenários…</div><div id="scenarios" class="table-scroll scenario-scroll"><div class="loading">Buscando jogos e classificação…</div></div><p id="scenario-date" class="footnote"></p><p class="scenario-note">Projeção matemática, não resultado garantido. Para desempates, usa pontos, vitórias, saldo e gols atuais; os placares futuros não são conhecidos. A atualização acompanha a frequência de dados da API.</p></section></div>
-  <div id="notice" class="notice">Conectando à fonte de dados…</div><footer>Feito por torcedor, para torcedor. <span>Este projeto não é oficial do Vasco nem da CBF.</span></footer>
-</main><script src="/script.js"></script></body></html>
+<body>
+  <div class="topline" aria-hidden="true"></div>
+  <main class="wrap">
+    <header class="header">
+      <div class="crest" aria-label="Vasco da Gama">V</div>
+      <div class="brand">
+        <p class="eyebrow">CAMPEONATO BRASILEIRO • <span id="season-label">2026</span></p>
+        <h1>Vasco <span>Rumo à Libertadores</span></h1>
+        <p class="sub">Acompanhe a caminhada cruzmaltina.</p>
+      </div>
+      <div id="connection" class="connection" role="status"><i></i><span>Conferindo fonte</span></div>
+    </header>
+
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="eyebrow">NOSSO OBJETIVO</p>
+        <h2 id="hero-title">O caminho até<br><em>a América.</em></h2>
+        <p>Classificação, jogos e cenários do Brasileirão em um só lugar.</p>
+      </div>
+      <div class="hero-mark" aria-hidden="true">CRVG</div>
+    </section>
+
+    <nav class="site-tabs" aria-label="Navegação do campeonato">
+      <button class="site-tab active" type="button" data-view="home">Início</button>
+      <button class="site-tab" type="button" data-view="table-view">Classificação</button>
+      <button class="site-tab" type="button" data-view="results-view">Resultados</button>
+      <button class="site-tab" type="button" data-view="scenarios-view">Cenários</button>
+    </nav>
+
+    <section id="home" class="tab-view active">
+      <div class="stats">
+        <article class="stat"><span>Posição do Vasco</span><strong id="position">—</strong><small id="zone">Aguardando classificação</small></article>
+        <article class="stat"><span>Pontuação</span><strong id="points">—</strong><small id="record">Aguardando dados</small></article>
+        <article class="stat"><span>Distância do 7º</span><strong id="distance">—</strong><small>diferença de pontos na tabela atual</small></article>
+      </div>
+      <section class="panel">
+        <div class="section-head">
+          <div><p class="eyebrow">AGENDA</p><h2>Próximos jogos</h2></div>
+          <button id="refresh" class="refresh" type="button">↻ Atualizar</button>
+        </div>
+        <div id="matches" class="matches" aria-live="polite"><div class="loading">Carregando jogos…</div></div>
+        <p id="match-date" class="footnote"></p>
+      </section>
+    </section>
+
+    <section id="table-view" class="tab-view">
+      <section class="panel">
+        <div class="section-head">
+          <div><p class="eyebrow">TABELA OFICIAL</p><h2>Brasileirão Série A</h2></div>
+          <span class="live-label">TEMPORADA <span class="season-short">2026</span></span>
+        </div>
+        <div class="table-scroll"><table class="standings-table">
+          <thead><tr><th>#</th><th>Clube</th><th>Pts</th><th>J</th><th>V</th><th>E</th><th>D</th><th>GP</th><th>GC</th><th>SG</th><th>Faixa</th></tr></thead>
+          <tbody id="table"><tr><td colspan="11" class="loading">Buscando classificação…</td></tr></tbody>
+        </table></div>
+        <p id="table-date" class="footnote"></p>
+      </section>
+    </section>
+
+    <section id="results-view" class="tab-view">
+      <section class="panel">
+        <div class="section-head">
+          <div><p class="eyebrow">PLACARES</p><h2>Resultados recentes</h2></div>
+          <span class="live-label">FONTE RAPIDAPI</span>
+        </div>
+        <p class="results-help">Partidas encerradas nas últimas semanas. Os placares são recebidos da API.</p>
+        <div id="results" class="matches" aria-live="polite"><div class="loading">Carregando resultados…</div></div>
+        <p id="results-date" class="footnote"></p>
+      </section>
+    </section>
+
+    <section id="scenarios-view" class="tab-view">
+      <section class="panel scenario-panel">
+        <div class="section-head">
+          <div><p class="eyebrow">PROJEÇÃO AUTOMÁTICA</p><h2>Cenários da próxima rodada</h2></div>
+          <span class="live-label" id="scenario-round">Aguardando jogos</span>
+        </div>
+        <p class="results-help">A matriz combina os resultados possíveis dos jogos pendentes que podem alterar a disputa pelas posições próximas ao Vasco e ao 7º lugar. Quando a API marca um jogo como encerrado, ele deixa de ser uma possibilidade e a classificação atualizada serve de base.</p>
+        <div id="scenario-summary" class="scenario-summary" aria-live="polite">Calculando cenários…</div>
+        <div id="scenarios" class="scenario-scroll"><div class="loading">Buscando jogos e classificação…</div></div>
+        <div id="scenario-pagination" class="scenario-pagination" hidden>
+          <button id="scenario-prev" class="page-button" type="button">← Anterior</button>
+          <span id="scenario-page-label"></span>
+          <button id="scenario-next" class="page-button" type="button">Próxima →</button>
+        </div>
+        <p id="scenario-date" class="footnote"></p>
+        <p class="scenario-note">A matriz calcula pontos e vitórias sem inventar placares. Como a API entrega apenas “vence/empata/perde” para jogos futuros, diferenças de saldo, gols pró, confronto direto, cartões ou sorteio podem deixar um empate sem posição matemática definida; esses casos aparecem como disputa em aberto. Critérios conforme o regulamento da CBF para a Série A 2026.</p>
+      </section>
+    </section>
+
+    <div id="notice" class="notice" role="status" aria-live="polite">Conectando à fonte de dados…</div>
+    <footer><span>Feito por torcedor, para torcedor.</span><span>Este projeto não é oficial do Vasco nem da CBF.</span></footer>
+  </main>
+  <script type="module" src="/script.js"></script>
+</body>
+</html>

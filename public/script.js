@@ -1,266 +1,219 @@
+import { buildScenarioPage } from "/scenario-engine.js";
+
 const $ = id => document.getElementById(id);
-const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({
-  "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
-}[c]));
-async function request(url) {
-  const response = await fetch(url);
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.error || `Erro HTTP ${response.status}`);
+const state = { season: "2026", teams: [], standings: null, next: null, recent: null, scenarios: null, scenarioPage: 1, apiConnected: false };
+const esc = value => String(value ?? "").replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
+
+async function request(url, options = {}) {
+  let response;
+  try { response = await fetch(url, { ...options, signal: AbortSignal.timeout(15_000), cache: "no-store" }); }
+  catch (error) {
+    if (error.name === "TimeoutError" || error.name === "AbortError") throw new Error("A consulta demorou demais. Tente novamente mais tarde.");
+    throw new Error("Não foi possível conectar ao servidor do site.");
+  }
+  let body = {};
+  try { body = await response.json(); } catch { /* Resposta sem JSON recebe mensagem segura abaixo. */ }
+  if (!response.ok) throw new Error(body.error || `A consulta falhou (HTTP ${response.status}).`);
   return body;
 }
-function listFrom(payload, keys) {
-  if (Array.isArray(payload)) return payload;
-  for (const key of keys) if (Array.isArray(payload?.[key])) return payload[key];
-  if (Array.isArray(payload?.data)) return listFrom(payload.data, keys);
-  return [];
+
+function setNotice(message, kind = "") {
+  const notice = $("notice");
+  notice.className = `notice${kind ? ` ${kind}` : ""}`;
+  notice.textContent = message;
 }
-function teamName(row) {
-  return row?.time?.nome || row?.team?.name || row?.nome || row?.name || "Clube";
+
+function setConnection(connected, text) {
+  const node = $("connection");
+  node.className = `connection${connected ? " ok" : text.includes("indisponível") ? " error" : ""}`;
+  node.innerHTML = `<i></i><span>${esc(text)}</span>`;
 }
-function normTable(payload) {
-  return listFrom(payload?.data ?? payload, ["classificacao","tabela","table","standings"]);
+
+function dataRows(payload) { return Array.isArray(payload?.data) ? payload.data : []; }
+function teamLogoById(id) { return state.teams.find(team => String(team.id) === String(id))?.crestUrl || ""; }
+function nameOf(team) { return team?.name || team?.shortName || "Clube"; }
+function dateTime(value) {
+  const timestamp = Date.parse(value || "");
+  return Number.isFinite(timestamp) ? new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(timestamp) : "Data a confirmar";
 }
-function normMatches(payload) {
-  return listFrom(payload?.data ?? payload, ["partidas","matches","jogos"]);
-}
-function score(match) {
-  const home = match?.placar?.mandante ?? match?.score?.home ?? match?.gols_mandante ?? match?.home_score;
-  const away = match?.placar?.visitante ?? match?.score?.away ?? match?.gols_visitante ?? match?.away_score;
-  return `${home ?? "–"} : ${away ?? "–"}`;
+function matchScore(match) {
+  const home = match?.score?.home;
+  const away = match?.score?.away;
+  return home == null || away == null ? "– : –" : `${home} : ${away}`;
 }
 function statusLabel(match) {
-  const status = String(match?.status || match?.situacao || match?.status_partida || "").toLowerCase();
-  if (["live","ao vivo","in_progress","em andamento"].some(s => status.includes(s))) return "● AO VIVO";
-  if (["finished","encerrado","finalizado"].some(s => status.includes(s))) return "ENCERRADO";
-  const date = match?.data_hora || match?.kickoff_at || match?.data || match?.horario;
-  return date ? new Date(date).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}) : "AGENDADO";
+  const status = String(match?.status || "scheduled").toLowerCase();
+  if (status === "live" || status === "halftime") return "● AO VIVO";
+  if (status === "finished") return "ENCERRADO";
+  if (status === "postponed") return "ADIADO";
+  if (status === "cancelled") return "CANCELADO";
+  return dateTime(match?.kickoff);
 }
-async function loadStatus() {
-  try {
-    const status = await request("/api/status");
-    if (status.configured) {
-      $("connection").className = "connection ok";
-      $("connection").innerHTML = "<i></i> API conectada";
-    } else {
-      $("connection").innerHTML = "<i></i> Chave pendente";
-    }
-  } catch {}
+function renderTeam(team, away = false) {
+  const logo = teamLogoById(team?.id);
+  const image = logo ? `<img class="team-logo" src="${esc(logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : "";
+  return `<span class="team-label${away ? " away" : ""}">${away ? "" : image}<span>${esc(nameOf(team))}</span>${away ? image : ""}</span>`;
 }
-async function loadTable() {
-  const payload = await request("/api/standings");
-  const rows = normTable(payload);
-  if (!rows.length) throw new Error("A API respondeu, mas não encontrei as linhas da classificação.");
-  rows.sort((a,b) => Number(a.posicao ?? a.position ?? a.rank ?? 99) - Number(b.posicao ?? b.position ?? b.rank ?? 99));
-  $("table").innerHTML = rows.map((row,index) => {
-    const name = teamName(row);
-    const vasco = /vasco/i.test(name);
-    const position = row.posicao ?? row.position ?? row.rank ?? index+1;
-    const points = row.pontos ?? row.points ?? 0;
-    const played = row.jogos ?? row.played ?? row.matches ?? 0;
-    const wins = row.vitorias ?? row.won ?? row.wins ?? 0;
-    const draws = row.empates ?? row.drawn ?? row.draws ?? 0;
-    const losses = row.derrotas ?? row.lost ?? row.losses ?? 0;
-    const gd = row.saldo ?? row.goal_difference ?? row.goalsDiff ?? 0;
-    return `<tr class="${vasco?"vasco":""}"><td>${esc(position)}</td><td class="club">${esc(name)}</td><td class="num">${esc(points)}</td><td class="num">${esc(played)}</td><td class="num">${esc(wins)}</td><td class="num">${esc(draws)}</td><td class="num">${esc(losses)}</td><td class="num">${esc(gd)}</td></tr>`;
-  }).join("");
-  const v = rows.find(row => /vasco/i.test(teamName(row)));
-  if (v) {
-    const position = Number(v.posicao ?? v.position ?? v.rank);
-    const points = Number(v.pontos ?? v.points ?? 0);
-    const wins = v.vitorias ?? v.won ?? v.wins ?? 0;
-    const draws = v.empates ?? v.drawn ?? v.draws ?? 0;
-    const losses = v.derrotas ?? v.lost ?? v.losses ?? 0;
-    $("position").textContent = `${position || "—"}º`;
-    $("points").textContent = points;
-    $("record").textContent = `${wins} V • ${draws} E • ${losses} D`;
-    const g7 = rows.find(row => Number(row.posicao ?? row.position ?? row.rank) === 7);
-    const target = Number(g7?.pontos ?? g7?.points);
-    $("distance").textContent = Number.isFinite(target) ? `${Math.max(0,target-points)} pts` : "—";
-  }
-}
-function renderMatches(matches, target) {
+
+function renderMatchCards(matches, target, emptyText) {
   if (!matches.length) {
-    target.innerHTML = '<div class="loading">Nenhuma partida encontrada para hoje.</div>';
+    target.innerHTML = `<div class="loading">${esc(emptyText)}</div>`;
     return;
   }
   target.innerHTML = matches.map(match => {
-    const home = match?.mandante?.nome || match?.home_team?.name || match?.time_casa?.nome || "Mandante";
-    const away = match?.visitante?.nome || match?.away_team?.name || match?.time_fora?.nome || "Visitante";
-    const date = match?.data_hora || match?.kickoff_at || match?.data || match?.horario;
-    const dateText = date ? new Date(date).toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"}) : "Hoje";
-    const state = statusLabel(match);
-    const stadium = match?.estadio?.nome || match?.venue?.name || "Brasileirão Série A";
-    return `<article class="match"><div class="match-top"><span>${esc(match?.rodada ? "RODADA "+match.rodada : dateText)}</span><span class="${state.includes("AO VIVO")?"live":""}">${esc(state)}</span></div><div class="teams"><span>${esc(home)}</span><span class="score">${esc(score(match))}</span><span class="away">${esc(away)}</span></div><div class="match-state">${esc(stadium)}</div></article>`;
+    const date = dateTime(match.kickoff);
+    const status = statusLabel(match);
+    const round = match.round == null ? "Brasileirão Série A" : `RODADA ${match.round}`;
+    const statusClass = status.includes("AO VIVO") ? "live" : "";
+    return `<article class="match">
+      <div class="match-top"><span>${esc(round)} · ${esc(date)}</span><span class="${statusClass}">${esc(status)}</span></div>
+      <div class="teams">${renderTeam(match.homeTeam)}<span class="score">${esc(matchScore(match))}</span>${renderTeam(match.awayTeam, true)}</div>
+      <div class="match-state">${esc(match.venue || "Brasileirão Série A")}</div>
+    </article>`;
   }).join("");
 }
-async function loadResults() {
-  const payload = await request("/api/fixtures");
-  const matches = normMatches(payload);
-  renderMatches(matches, $("results"));
-  $("results-date").textContent = "Consulta atualizada: "+new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
-}
-async function loadMatches() {
-  const payload = await request("/api/fixtures");
-  const matches = normMatches(payload);
-  renderMatches(matches, $("matches"));
-  $("match-date").textContent = "Última consulta: "+new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
-}
-async function refresh() {
-  $("refresh").disabled = true;
-  $("refresh").textContent = "Atualizando…";
-  $("notice").className = "notice";
-  try {
-    await loadStatus();
-    await Promise.all([loadTable(),loadMatches(),loadResults()]);
-    $("notice").className = "notice success";
-    $("notice").textContent = "Dados carregados. A frequência de atualização também depende da API.";
-  } catch(error) {
-    $("notice").className = "notice error";
-    $("notice").textContent = error.message;
-  } finally {
-    $("refresh").disabled = false;
-    $("refresh").textContent = "↻ Atualizar";
-  }
-}
-$("refresh").addEventListener("click", refresh);
-$("results-refresh").addEventListener("click", async () => {
-  const button = $("results-refresh"); button.disabled = true; button.textContent = "Atualizando…";
-  try { await loadResults(); } catch (error) { $("results").innerHTML = `<div class="loading">${esc(error.message)}</div>`; }
-  finally { button.disabled = false; button.textContent = "↻ Atualizar"; }
-});
-document.querySelectorAll(".site-tab").forEach(button => button.addEventListener("click", () => {
-  document.querySelectorAll(".site-tab").forEach(tab => tab.classList.toggle("active", tab === button));
-  document.querySelectorAll(".tab-view").forEach(view => view.classList.toggle("active", view.id === button.dataset.view));
-  if (button.dataset.view === "results-view") loadResults().catch(error => { $("results").innerHTML = `<div class="loading">${esc(error.message)}</div>`; });
-  if (button.dataset.view === "table-view") loadTable().catch(error => { $("table").innerHTML = `<tr><td colspan="8" class="loading">${esc(error.message)}</td></tr>`; });
-}));
-refresh();
-setInterval(() => { loadMatches().catch(()=>{}); loadResults().catch(()=>{}); }, 60000);
-setInterval(() => loadTable().catch(()=>{}), 300000);
 
-function scenarioRows(payload) {
-  const tablePayload = payload?.table?.data ?? payload?.table ?? {};
-  let rows = listFrom(tablePayload, ["classificacao", "tabela", "table", "standings"]);
-  rows = rows.map((row, i) => ({
-    raw: row,
-    name: teamName(row),
-    pos: Number(row.posicao ?? row.position ?? row.rank ?? i + 1),
-    pts: Number(row.pontos ?? row.points ?? 0),
-    wins: Number(row.vitorias ?? row.won ?? row.wins ?? 0),
-    draws: Number(row.empates ?? row.drawn ?? row.draws ?? 0),
-    losses: Number(row.derrotas ?? row.lost ?? row.losses ?? 0),
-    gf: Number(row.gols_pro ?? row.goals_for ?? row.goalsFor ?? 0),
-    ga: Number(row.gols_contra ?? row.goals_against ?? row.goalsAgainst ?? 0),
-    gd: Number(row.saldo ?? row.goal_difference ?? row.goalsDiff ?? 0),
-    id: String(row.time?.id ?? row.team?.id ?? row.id ?? row.time_id ?? "")
-  }));
-  rows.sort((a,b)=>a.pos-b.pos);
-  return rows;
+function renderStandings() {
+  const rows = dataRows(state.standings).slice().sort((a, b) => Number(a.position) - Number(b.position));
+  if (!rows.length) return;
+  const table = $("table");
+  table.innerHTML = rows.map(row => {
+    const team = row.team || {};
+    const vasco = /vasco/i.test(nameOf(team));
+    const crest = teamLogoById(team.id);
+    const logo = crest ? `<img class="team-logo" src="${esc(crest)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : "";
+    return `<tr class="${vasco ? "vasco" : ""}">
+      <td>${esc(row.position)}</td><td class="club"><span class="team-label">${logo}<span>${esc(nameOf(team))}</span></span></td>
+      <td class="num">${esc(row.points)}</td><td class="num">${esc(row.played)}</td><td class="num">${esc(row.won)}</td><td class="num">${esc(row.drawn)}</td><td class="num">${esc(row.lost)}</td>
+      <td class="num">${esc(row.goalsFor)}</td><td class="num">${esc(row.goalsAgainst)}</td><td class="num">${esc(row.goalDiff)}</td><td><span class="zone-label">${esc(row.zone || "—")}</span></td>
+    </tr>`;
+  }).join("");
+  const vasco = rows.find(row => /vasco/i.test(nameOf(row.team)));
+  if (vasco) {
+    $("position").textContent = `${vasco.position}º`;
+    $("points").textContent = String(vasco.points);
+    $("record").textContent = `${vasco.won} V • ${vasco.drawn} E • ${vasco.lost} D`;
+    $("zone").textContent = vasco.zone || "Faixa de classificação não informada pela API";
+    const seventh = rows.find(row => Number(row.position) === 7);
+    $("distance").textContent = seventh ? `${Math.max(0, Number(seventh.points) - Number(vasco.points))} pts` : "—";
+  }
+  const updated = state.standings.updatedAt ? new Date(state.standings.updatedAt) : null;
+  $("table-date").textContent = updated ? `Tabela recebida em ${dateTime(updated.toISOString())}${state.standings.stale ? " · usando cópia em cache" : ""}.` : "";
 }
-function scenarioMatches(payload) {
-  const raw = payload?.matches?.data ?? payload?.matches ?? {};
-  return listFrom(raw, ["partidas", "matches", "jogos"]);
-}
-function matchTeams(m) {
-  return {
-    homeName: m?.mandante?.nome || m?.time_mandante?.nome || m?.home_team?.name || m?.time_casa?.nome || "Mandante",
-    awayName: m?.visitante?.nome || m?.time_visitante?.nome || m?.away_team?.name || m?.time_fora?.nome || "Visitante",
-    homeId: String(m?.mandante?.id ?? m?.time_mandante?.id ?? m?.home_team?.id ?? m?.time_casa?.id ?? ""),
-    awayId: String(m?.visitante?.id ?? m?.time_visitante?.id ?? m?.away_team?.id ?? m?.time_fora?.id ?? "")
-  };
-}
-function matchIsFinished(m) {
-  const state = String(m?.status || m?.situacao || m?.status_partida || "").toLowerCase();
-  return ["finished","encerrado","finalizado","ft","concluido","concluído","cancelled","cancelado"].some(x=>state.includes(x));
-}
-function matchDate(m) {
-  return m?.data_hora_realizacao || m?.data_hora || m?.kickoff_at || m?.data || m?.horario;
-}
-function matchRound(m) {
-  return m?.rodada_numero ?? m?.rodada ?? m?.round ?? m?.fase?.nome ?? m?.round_name;
-}
-function renderScenarios(payload) {
-  const rows = scenarioRows(payload);
-  const calendar = scenarioMatches(payload).slice().sort((a,b)=>
-    new Date(matchDate(a)||0).getTime()-new Date(matchDate(b)||0).getTime());
-  const unfinished = calendar.filter(m=>!matchIsFinished(m));
-  if(!rows.length) throw new Error("Classificação indisponível na API.");
-  const vasc=rows.find(r=>/vasco/i.test(r.name));
-  if(!vasc) throw new Error("Vasco não apareceu na classificação.");
-  if(!unfinished.length) {
-    $("scenario-summary").textContent="Não há partidas pendentes na temporada retornadas pela API.";
-    $("scenarios").innerHTML='<div class="loading">Aguardando próximos jogos.</div>';
-    $("scenario-date").textContent="";
+
+function renderScenarios() {
+  if (!state.scenarios) return;
+  const matrix = buildScenarioPage(state.scenarios.standings, state.scenarios.matches, state.scenarioPage, 25);
+  const roundLabel = matrix.round == null ? "Próxima rodada" : `Rodada ${matrix.round}`;
+  $("scenario-round").textContent = roundLabel;
+  if (matrix.error) {
+    $("scenario-summary").textContent = matrix.error;
+    $("scenarios").innerHTML = `<div class="loading">${esc(matrix.error)}</div>`;
+    $("scenario-pagination").hidden = true;
     return;
   }
 
-  // Próxima rodada: usa a rodada do primeiro jogo pendente, sem pedir ao visitante
-  // para escolher placares ou times.
-  const first=unfinished[0], round=matchRound(first), firstTime=new Date(matchDate(first)||0).getTime();
-  const roundMatches=unfinished.filter(m=>{
-    const r=matchRound(m);
-    if(round!=null&&r!=null) return String(r)===String(round);
-    return Math.abs(new Date(matchDate(m)||0).getTime()-firstTime)<72*60*60*1000;
-  });
-  const vpos=vasc.pos;
-  const near=rows.filter(r=>Math.abs(r.pos-vpos)<=4);
-  const candidates=[...near];
-  if(!candidates.some(r=>/vasco/i.test(r.name))) candidates.push(vasc);
-
-  const matches=[];
-  for(const m of roundMatches) {
-    const t=matchTeams(m);
-    if(candidates.some(c=>c.name.toLowerCase()===t.homeName.toLowerCase()||c.id&&c.id===t.homeId) ||
-       candidates.some(c=>c.name.toLowerCase()===t.awayName.toLowerCase()||c.id&&c.id===t.awayId)) matches.push({m,t});
-  }
-  // Prioriza confronto do Vasco e mantém até quatro jogos decisivos próximos.
-  matches.sort((a,b)=>(/vasco/i.test(a.t.homeName+a.t.awayName)?-1:0)-(/vasco/i.test(b.t.homeName+b.t.awayName)?-1:0));
-  const vars=matches.slice(0,4);
-  if(!vars.length) throw new Error("Não encontrei os confrontos da próxima rodada na API.");
-  const indexFor=(name,id)=>rows.findIndex(r=>(id&&r.id===id)||r.name.toLowerCase()===String(name).toLowerCase());
-  const total=3**vars.length, scenarios=[];
-  for(let n=0;n<total;n++){
-    let x=n; const outcomes=[];
-    for(let i=0;i<vars.length;i++){outcomes.push(x%3);x=Math.floor(x/3);}
-    const proj=rows.map(r=>({...r,pp:r.pts,pw:r.wins,pgf:r.gf,pga:r.ga}));
-    vars.forEach(({t},i)=>{
-      const h=proj[indexFor(t.homeName,t.homeId)],a=proj[indexFor(t.awayName,t.awayId)];
-      if(!h||!a)return;
-      if(outcomes[i]===0){h.pp+=3;h.pw++;h.pgf++;a.pga++;}
-      else if(outcomes[i]===1){h.pp++;a.pp++;h.pgf++;h.pga++;a.pgf++;a.pga++;}
-      else{a.pp+=3;a.pw++;a.pgf++;h.pga++;}
-    });
-    proj.sort((a,b)=>b.pp-a.pp||b.pw-a.pw||(b.pgf-b.pga)-(a.pgf-a.pga)||b.pgf-a.pgf||a.pos-b.pos);
-    scenarios.push({outcomes,seventh:proj[6],eighth:proj[7],vascoPos:proj.findIndex(r=>/vasco/i.test(r.name))+1});
-  }
-  const headers=vars.map(({t})=>`<th><div class="matrix-fixture">${esc(t.homeName)}<small> x ${esc(t.awayName)}</small></div></th>`).join("");
-  const cell=(outcome,t)=>{
-    const isHomeV=/vasco/i.test(t.homeName),isAwayV=/vasco/i.test(t.awayName);
-    let label,cls;
-    if(outcome===1){label="Empata";cls="matrix-draw";}
-    else if(outcome===0){label=isHomeV?"Vence":"Não vence";cls=isHomeV?"matrix-win":"matrix-no";}
-    else{label=isAwayV?"Vence":"Não vence";cls=isAwayV?"matrix-win":"matrix-no";}
-    return `<td><span class="matrix-result ${cls}">${label}</span></td>`;
-  };
-  const body=scenarios.map(s=>{
-    const results=s.outcomes.map((o,i)=>cell(o,vars[i].t)).join("");
-    const safeTeam=r=>r?`<td class="matrix-team">${esc(r.name)}</td>`:'<td class="matrix-team">—</td>';
-    return `<tr>${results}${safeTeam(s.seventh)}${safeTeam(s.eighth)}</tr>`;
+  const columns = matrix.matches.map(match => {
+    const home = nameOf(match.homeTeam);
+    const away = nameOf(match.awayTeam);
+    const live = match.status === "live" || match.status === "halftime";
+    return `<th><span class="matrix-fixture">${esc(home)}<small> x ${esc(away)}</small>${live ? "<small class=\"live\">AO VIVO · possibilidades restantes</small>" : ""}</span></th>`;
   }).join("");
-  $("scenario-summary").innerHTML=`<strong>${scenarios.length} cenários automáticos</strong> · Rodada ${esc(round??"seguinte")} · Projeção recalculada conforme os jogos e a classificação`;
-  $("scenarios").innerHTML=`<table class="scenario-table photo-matrix"><thead><tr>${headers}<th class="matrix-rank">7º<br><small>pré-Libertadores</small></th><th class="matrix-rank second">8º<br><small>se virar G8</small></th></tr></thead><tbody>${body}</tbody></table>`;
-  $("scenario-date").textContent="Atualizado automaticamente: "+new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+  const outcomeCell = (outcome, match) => {
+    if (match.status === "finished") return `<span class="scenario-result actual">Resultado confirmado</span>`;
+    if (outcome === 1) return `<span class="scenario-result draw">Empate</span>`;
+    const home = outcome === 0;
+    const label = home ? `${nameOf(match.homeTeam)} vence` : `${nameOf(match.awayTeam)} vence`;
+    const isVasco = /vasco/i.test(label);
+    return `<span class="scenario-result ${home ? "win" : "lose"}">${esc(label)}${isVasco ? " · Vasco" : ""}</span>`;
+  };
+  const positionCell = result => `<td><span class="scenario-position${result.uncertain ? " uncertain" : ""}">${esc(result.label)}</span></td>`;
+  const body = matrix.rows.map(scenario => `<tr>${scenario.outcomes.map((outcome, index) => `<td>${outcomeCell(outcome, matrix.matches[index])}</td>`).join("")}${positionCell(scenario.seventh)}${positionCell(scenario.eighth)}</tr>`).join("");
+  $("scenario-summary").innerHTML = `<strong>${matrix.total.toLocaleString("pt-BR")} combinações</strong> · ${esc(roundLabel)} · ${matrix.matches.length} jogos com impacto · resultados recalculados no navegador`;
+  $("scenarios").innerHTML = `<table class="scenario-table"><thead><tr>${columns}<th class="rank-head">7º<small>posição projetada</small></th><th class="rank-head second">8º<small>posição projetada</small></th></tr></thead><tbody>${body}</tbody></table>`;
+  const pagination = $("scenario-pagination");
+  pagination.hidden = matrix.pageCount <= 1;
+  $("scenario-prev").disabled = matrix.page <= 1;
+  $("scenario-next").disabled = matrix.page >= matrix.pageCount;
+  $("scenario-page-label").textContent = `Página ${matrix.page} de ${matrix.pageCount} · exibindo ${matrix.rows.length} combinações`;
+  $("scenario-date").textContent = state.scenarios.updatedAt ? `Dados recebidos em ${dateTime(new Date(state.scenarios.updatedAt).toISOString())}${state.scenarios.stale ? " · usando cópia em cache" : ""}.` : "";
 }
-async function loadScenarios() {
-  const payload=await request("/api/scenarios");
-  renderScenarios(payload);
+
+function renderAll() {
+  if (state.standings) renderStandings();
+  if (state.next) renderMatchCards(dataRows(state.next), $("matches"), "Nenhum jogo próximo foi retornado pela API.");
+  if (state.recent) renderMatchCards(dataRows(state.recent), $("results"), "Nenhum resultado recente foi retornado pela API.");
+  renderScenarios();
 }
-const scenarioButton=$("scenarios-refresh");
-if(scenarioButton) scenarioButton.addEventListener("click",async()=>{
-  scenarioButton.disabled=true;scenarioButton.textContent="Atualizando…";
-  try{await loadScenarios();}catch(e){$("scenarios").innerHTML=`<div class="loading">${esc(e.message)}</div>`;}
-  finally{scenarioButton.disabled=false;scenarioButton.textContent="↻ Atualizar";}
+
+async function loadStatus() {
+  const status = await request("/api/status");
+  state.season = status.season;
+  $("season-label").textContent = status.season;
+  document.querySelectorAll(".season-short").forEach(node => node.textContent = status.season);
+  if (!status.configured) setConnection(false, "API não configurada");
+}
+
+async function loadInitial() {
+  setNotice("Carregando os dados publicados pela API…");
+  const results = await Promise.allSettled([
+    loadStatus(),
+    request("/api/standings").then(data => { state.standings = data; state.apiConnected = true; }),
+    request("/api/teams").then(data => { state.teams = dataRows(data); state.apiConnected = true; }),
+    request("/api/matches/next").then(data => { state.next = data; state.apiConnected = true; }),
+    request("/api/matches/recent").then(data => { state.recent = data; state.apiConnected = true; }),
+    request("/api/scenarios").then(data => { state.scenarios = data; state.apiConnected = true; }),
+  ]);
+  const errors = results.filter(result => result.status === "rejected").map(result => result.reason.message);
+  renderAll();
+  if (state.apiConnected) {
+    setConnection(true, "Fonte RapidAPI disponível");
+    setNotice(errors.length ? "Alguns dados não puderam ser atualizados; as seções disponíveis continuam visíveis." : "Dados carregados. A atualização automática respeita o cache e os limites da RapidAPI.", errors.length ? "" : "success");
+  } else {
+    setConnection(false, "Dados indisponíveis");
+    setNotice(errors[0] || "A API não está disponível neste momento.", "error");
+    showSectionErrors(errors[0] || "Dados temporariamente indisponíveis.");
+  }
+}
+
+function showSectionErrors(message) {
+  if (!state.standings) $("table").innerHTML = `<tr><td colspan="11" class="loading">${esc(message)}</td></tr>`;
+  if (!state.next) $("matches").innerHTML = `<div class="loading">${esc(message)}</div>`;
+  if (!state.recent) $("results").innerHTML = `<div class="loading">${esc(message)}</div>`;
+  if (!state.scenarios) $("scenarios").innerHTML = `<div class="loading">${esc(message)}</div>`;
+}
+
+async function manualRefresh() {
+  const button = $("refresh");
+  button.disabled = true;
+  button.textContent = "Atualizando…";
+  setNotice("Solicitando atualização ao servidor…");
+  try {
+    await request("/api/refresh", { method: "POST" });
+    await loadInitial();
+  } catch (error) {
+    setNotice(error.message, "error");
+  } finally {
+    button.disabled = false;
+    button.textContent = "↻ Atualizar";
+  }
+}
+
+document.querySelectorAll(".site-tab").forEach(button => button.addEventListener("click", () => {
+  document.querySelectorAll(".site-tab").forEach(tab => tab.classList.toggle("active", tab === button));
+  document.querySelectorAll(".tab-view").forEach(view => view.classList.toggle("active", view.id === button.dataset.view));
+}));
+$("refresh").addEventListener("click", manualRefresh);
+$("scenario-prev").addEventListener("click", () => { state.scenarioPage = Math.max(1, state.scenarioPage - 1); renderScenarios(); });
+$("scenario-next").addEventListener("click", () => { state.scenarioPage += 1; renderScenarios(); });
+
+loadInitial().catch(error => {
+  setConnection(false, "Dados indisponíveis");
+  setNotice(error.message, "error");
+  showSectionErrors(error.message);
 });
-const scenarioTab=document.querySelector('[data-view="scenarios-view"]');
-if(scenarioTab)scenarioTab.addEventListener("click",()=>loadScenarios().catch(e=>{$("scenarios").innerHTML=`<div class="loading">${esc(e.message)}</div>`;}));
-setInterval(()=>{if(document.getElementById("scenarios-view")?.classList.contains("active"))loadScenarios().catch(()=>{});},300000);
+
+// O servidor decide se o cache expirou; as consultas do navegador não atingem a RapidAPI diretamente.
+setInterval(() => {
+  if (document.visibilityState === "visible") loadInitial().catch(error => setNotice(error.message, "error"));
+}, 15 * 60_000);

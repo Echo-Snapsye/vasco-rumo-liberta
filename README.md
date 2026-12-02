@@ -1,0 +1,61 @@
+# Vasco: Rumo à Libertadores
+
+Site responsivo para acompanhar o Vasco no Brasileirão Série A: classificação, próximos jogos, resultados recentes e matriz automática da próxima rodada.
+
+## Executar localmente
+
+Requer Node.js 20 ou mais recente.
+
+```sh
+npm install
+$env:RAPIDAPI_KEY="sua-chave" # PowerShell; não adicione o valor ao repositório
+npm start
+```
+
+Abra `http://localhost:3000`. No macOS/Linux, defina `RAPIDAPI_KEY` com o mecanismo privado de variáveis de ambiente da sua shell.
+
+## Variáveis de ambiente
+
+| Variável | Necessária | Finalidade |
+| --- | --- | --- |
+| `RAPIDAPI_KEY` | Sim | Chave RapidAPI usada somente pelo servidor. |
+| `RAPIDAPI_HOST` | Não | Host RapidAPI; padrão `brasileirao-serie-a.p.rapidapi.com`. |
+| `BRASILEIRAO_SEASON` | Não | Temporada consultada; padrão `2026`. |
+| `PORT` | Não | Porta HTTP; o Render fornece esse valor automaticamente. |
+
+O MCP do Codex e o serviço hospedado são processos separados. A configuração MCP não injeta a chave no Render. No painel do serviço Render, adicione `RAPIDAPI_KEY` em **Environment** e use o valor da chave RapidAPI. A chave não fica no HTML, JavaScript, logs, ZIP ou GitHub.
+
+## Render
+
+O serviço é Node/Express e serve os arquivos de `public/` pelo mesmo processo. Configure o Build Command como `npm install` e o Start Command como `npm start`. O endpoint de health check é `/api/health`. Faça o deploy somente depois de definir `RAPIDAPI_KEY` no ambiente do serviço.
+
+## API e dados
+
+O servidor usa os endpoints do host RapidAPI do Brasileirão:
+
+- `GET /standings?season=2026`
+- `GET /teams?season=2026`
+- `GET /matches/next?season=2026`
+- `GET /matches/live?season=2026` (somente perto do horário dos jogos)
+- `GET /matches?season=2026&status=finished&from=...&to=...&limit=100`
+
+As respostas são `{ "data": [...], "meta": {...} }`. A classificação fornece pontos, vitórias, gols e saldo; jogos fornecem `homeTeam`, `awayTeam`, `score`, `status`, `kickoff` e `round`. A integração foi conferida com respostas HTTP 200 para classificação, clubes, próximos jogos e resultados.
+
+O cache fica no servidor, compartilha consultas simultâneas e limita atualizações manuais. A classificação e os próximos jogos têm cache de até seis horas; resultados, doze horas; times, 24 horas. A consulta ao endpoint ao vivo só ocorre perto do horário de partidas e passa pelo mesmo controle de cache. Se a RapidAPI responder 429, o servidor aplica espera crescente e mostra uma mensagem segura. Quando existir dado anterior, ele continua disponível como cópia em cache.
+
+## Matriz de cenários
+
+A matriz combina, no navegador, todas as combinações vitória/empate/derrota dos jogos da próxima rodada que envolvem o Vasco ou clubes próximos ao 7º lugar. A paginação evita criar milhares de linhas no DOM de uma vez. Jogos que não estão pendentes deixam de ser cenários; a tabela e a lista de resultados recebidas da API permanecem como fonte dos fatos.
+
+Os resultados futuros não têm placares conhecidos. Por isso, o cálculo não inventa gols nem saldo: projeta pontos e vitórias e sinaliza empates em que critérios posteriores podem mudar a ordem. Os critérios da Série A 2026 são pontos, vitórias, saldo de gols, gols pró, confronto direto (quando aplicável), cartões vermelhos, cartões amarelos e sorteio. A API não fornece todos os dados necessários para prever esses critérios depois de placares futuros ainda desconhecidos.
+
+## Rotas do site
+
+- `GET /api/health` — saúde do servidor.
+- `GET /api/status` — temporada, provedor e presença da variável de chave (sem revelar seu valor).
+- `GET /api/standings`, `GET /api/teams`.
+- `GET /api/matches/next`, `GET /api/matches/recent`.
+- `GET /api/scenarios` — dados-base para a matriz local.
+- `POST /api/refresh` — atualiza tabela, agenda e resultados, com limite de uma atualização manual por minuto.
+
+Rode `npm test` para validar a lógica de cenários.
