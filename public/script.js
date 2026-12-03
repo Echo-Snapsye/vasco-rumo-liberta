@@ -2,11 +2,12 @@ import { buildScenarioPage } from "/scenario-engine.js";
 import { buildZoneLegend, getFormResults, getZoneInfo } from "/standings-ui.js?v=zone-form-fix-1";
 import { formatMatchClock, matchClockId, normalizeMatchStatus, syncMatchClock } from "/match-clock.js?v=match-clock-1";
 import { renderLineupDetails } from "/lineup-ui.js?v=lineups-1";
-import { renderNewsPortal, renderNewsArticle, formatNewsDate } from "/news-ui.js?v=news-article-1";
+import { renderNewsPortal, renderNewsArticle, formatNewsDate, renderHomeNewsHighlights } from "/news-ui.js?v=news-article-1";
 import { findNewsArticle, newsSlugFromPath } from "/news-route.js?v=article-1";
 import { PLAYER_RANKINGS, renderRanking, renderSquad, renderPlayerProfile, collectComparablePlayers, renderComparator, renderComparison, filterPlayerRows } from "/statistics-ui.js?v=player-history-1";
 import { renderVascoHistory } from "/vasco-history.js?v=history-titles-2";
 import { groupResults, formatResultDate, formatResultTime } from "/results-ui.js?v=results-groups-1";
+import { summarizeVascoStandings, findVascoNextMatch, renderHomeNextMatch, renderHomeRecentResults } from "/home-ui.js?v=portal-home-1";
 
 const $ = id => document.getElementById(id);
 const newsStorySlug = newsSlugFromPath(location.pathname);
@@ -258,17 +259,50 @@ function renderStandings() {
     </tr>`;
   }).join("");
   $("zone-legend").innerHTML = buildZoneLegend(rows).map(zone => `<span class="zone-legend-item"><i class="zone-band ${zone.className}" aria-hidden="true"></i><span>${esc(zone.label)}${zone.ranks ? ` · ${esc(zone.ranks)}` : ""}</span></span>`).join("");
-  const vasco = rows.find(row => /vasco/i.test(nameOf(row.team)));
-  if (vasco) {
-    $("position").textContent = `${vasco.position}º`;
-    $("points").textContent = String(vasco.points);
-    $("record").textContent = `${vasco.won} V • ${vasco.drawn} E • ${vasco.lost} D`;
-    $("zone").textContent = vasco.zone || "Faixa de classificação não informada pela API";
-    const seventh = rows.find(row => Number(row.position) === 7);
-    $("distance").textContent = seventh ? `${Math.max(0, Number(seventh.points) - Number(vasco.points))} pts` : "—";
+  const summary = summarizeVascoStandings({ data: rows });
+  if (summary) {
+    $("position").textContent = `${summary.position}º`;
+    $("points").textContent = String(summary.points ?? "—");
+    $("record").textContent = `${summary.won ?? "—"} V • ${summary.drawn ?? "—"} E • ${summary.lost ?? "—"} D`;
+    $("zone").textContent = summary.zone;
+    $("distance").textContent = summary.insideZone ? "Na zona" : summary.gap == null ? "—" : summary.gap === 0 ? "Empatado" : `${summary.gap} pts`;
+    $("distance-label").textContent = summary.cutPosition == null
+      ? "A API não informou as zonas continentais"
+      : summary.insideZone ? `Dentro das posições continentais · corte ${summary.cutPosition}º`
+        : summary.gap === 0 ? `Pontos iguais ao corte · ${summary.cutPosition}º`
+          : `Para alcançar o corte continental · ${summary.cutPosition}º`;
   }
   const updated = state.standings.updatedAt ? new Date(state.standings.updatedAt) : null;
   $("table-date").textContent = updated ? `Tabela recebida em ${dateTime(updated.toISOString())}${state.standings.stale ? " · usando cópia em cache" : ""}.` : "";
+}
+
+function renderHomeDashboard() {
+  const crest = state.teams.find(team => /vasco/i.test(`${team.name || ""} ${team.shortName || ""} ${team.slug || ""}`))?.crestUrl;
+  const crestNode = document.querySelector(".header .crest");
+  if (crestNode && /^https:\/\//i.test(String(crest || "")) && crestNode.dataset.crestUrl !== crest) {
+    crestNode.dataset.crestUrl = crest;
+    crestNode.innerHTML = `<img src="${esc(crest)}" alt="Escudo do Vasco da Gama" referrerpolicy="no-referrer">`;
+    crestNode.querySelector("img").addEventListener("error", () => {
+      crestNode.textContent = "V";
+      delete crestNode.dataset.crestUrl;
+    }, { once: true });
+  }
+  const match = findVascoNextMatch(state.next);
+  const matchStatus = normalizeMatchStatus(match?.status);
+  $("home-next-match").innerHTML = renderHomeNextMatch(match, teamLogoById);
+  $("home-match-state").textContent = match
+    ? ["live", "halftime"].includes(matchStatus) ? matchStatus === "halftime" ? "INTERVALO" : "AO VIVO" : match.round == null ? "PRÓXIMO JOGO" : `RODADA ${match.round}`
+    : "SEM JOGO INFORMADO";
+  $("home-match-state").classList.toggle("live-label-live", match && ["live", "halftime"].includes(matchStatus));
+  $("home-last-results").innerHTML = renderHomeRecentResults(state.recent, state.season, teamLogoById);
+  if (newsPayload) renderHomeNews();
+}
+
+function renderHomeNews() {
+  const target = $("home-news-highlights");
+  if (!target || !newsPayload) return;
+  target.innerHTML = renderHomeNewsHighlights(newsPayload);
+  bindNewsImages(target);
 }
 
 function renderScenarios() {
@@ -309,7 +343,7 @@ function renderScenarios() {
   $("scenario-date").textContent = state.scenarios.updatedAt ? `Dados recebidos em ${dateTime(new Date(state.scenarios.updatedAt).toISOString())}${state.scenarios.stale ? " · usando cópia em cache" : ""}.` : "";
 }
 
-function newsTabActive() { return $("news-view").classList.contains("active"); }
+function newsTabActive() { return $("news-view").classList.contains("active") || $("home").classList.contains("active"); }
 
 function bindNewsImages(root) {
   root.querySelectorAll("[data-news-image]").forEach(image => image.addEventListener("error", () => {
@@ -329,6 +363,7 @@ function renderNews() {
     renderNews();
   }));
   bindNewsImages($("news-content"));
+  renderHomeNews();
 }
 
 function scheduleNewsRefresh() {
@@ -430,7 +465,11 @@ function prepareStatisticsFilters(key, entry) {
   const filters = $("statistics-filters");
   filters.hidden = false;
   activeStatisticsSource = entry;
-  activeStatisticsRows = Array.isArray(entry.payload.data) ? entry.payload.data : [];
+  activeStatisticsRows = (Array.isArray(entry.payload.data) ? entry.payload.data : []).map(row => {
+    if (key === "squad" || !row?.team) return row;
+    const crestUrl = row.team.crestUrl || teamLogoById(row.team.id);
+    return crestUrl ? { ...row, team: { ...row.team, crestUrl } } : row;
+  });
   const teams = [...new Set(activeStatisticsRows.map(row => playerTeamText(key === "squad" ? { team: row.team } : row)).filter(Boolean))].sort((a,b) => a.localeCompare(b,"pt-BR"));
   const positions = [...new Set(activeStatisticsRows.map(row => positionText(key === "squad" ? row : row?.player)).filter(Boolean))].sort();
   $("stats-filter-team").innerHTML = '<option value="">Todos os clubes</option>' + teams.map(value => `<option value="${esc(value)}">${esc(value)}</option>`).join("");
@@ -534,6 +573,7 @@ function renderAll() {
   if (state.next) renderMatchCards(dataRows(state.next), $("matches"), "Nenhum jogo próximo foi retornado pela API.");
   if (state.recent) renderResults();
   renderScenarios();
+  renderHomeDashboard();
 }
 
 async function loadStatus() {
@@ -592,12 +632,17 @@ async function manualRefresh() {
   }
 }
 
-document.querySelectorAll(".site-tab").forEach(button => button.addEventListener("click", () => {
-  document.querySelectorAll(".site-tab").forEach(tab => tab.classList.toggle("active", tab === button));
-  document.querySelectorAll(".tab-view").forEach(view => view.classList.toggle("active", view.id === button.dataset.view));
-  if (button.dataset.view === "news-view") loadNews();
+function activateView(viewId) {
+  document.querySelectorAll(".site-tab").forEach(tab => tab.classList.toggle("active", tab.dataset.view === viewId));
+  document.querySelectorAll(".tab-view").forEach(view => view.classList.toggle("active", view.id === viewId));
+  if (viewId === "news-view" || viewId === "home") loadNews();
   else clearTimeout(newsRefreshTimer);
+}
+
+document.querySelectorAll(".site-tab").forEach(button => button.addEventListener("click", () => {
+  activateView(button.dataset.view);
 }));
+document.querySelectorAll("[data-home-view]").forEach(button => button.addEventListener("click", () => activateView(button.dataset.homeView)));
 document.querySelectorAll("[data-results-mode]").forEach(button => button.addEventListener("click", () => {
   resultsMode = button.dataset.resultsMode === "round" ? "round" : "date";
   renderResults();
@@ -625,7 +670,7 @@ $("scenario-next").addEventListener("click", () => { state.scenarioPage += 1; re
 
 if (newsStorySlug) loadNewsArticle(newsStorySlug);
 else if (playerProfileId) loadPlayerProfile(playerProfileId);
-else loadInitial().catch(error => {
+else loadInitial().then(() => { if (newsTabActive()) loadNews(); }).catch(error => {
   setConnection(false, "Dados indisponíveis");
   setNotice(error.message, "error");
   showSectionErrors(error.message);

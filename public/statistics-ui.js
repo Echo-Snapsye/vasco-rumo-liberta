@@ -36,6 +36,7 @@ function rankCard(item, index, definition) {
   const rank = Number.isInteger(Number(item?.rank)) && Number(item.rank) > 0 ? Number(item.rank) : index + 1;
   const name = item?.player?.name || "Nome não informado pela API";
   const teamName = item?.team?.shortName || item?.team?.name || "Clube não informado";
+  const vascoHighlight = /vasco/i.test(`${teamName} ${item?.team?.slug || ""}`);
   const secondary = definition.key === "cards"
     ? [item?.stats?.yellowCards == null ? null : `${esc(item.stats.yellowCards)} amarelos`, item?.stats?.redCards == null ? null : `${esc(item.stats.redCards)} vermelhos`].filter(Boolean).join(" · ")
     : item?.stats?.appearances == null ? "" : `${esc(item.stats.appearances)} jogos`;
@@ -44,7 +45,7 @@ function rankCard(item, index, definition) {
     : "";
   const playerId = item?.player?.id;
   const playerName = /^\d{1,15}$/.test(String(playerId ?? "")) ? `<a class="player-profile-link" href="/jogadores/${esc(playerId)}">${esc(name)}</a>` : esc(name);
-  return `<article class="ranking-card${rank <= 3 ? ` podium podium-${rank}` : ""}"><span class="ranking-position">${rank}</span>${photoMarkup(item?.player?.photoUrl, name)}<div class="ranking-player"><strong>${playerName}</strong><span>${crest}${esc(teamName)}</span>${secondary ? `<small>${secondary}</small>` : ""}</div><div class="ranking-value"><strong>${esc(statValue(item, definition))}</strong><span>${esc(definition.metric)}</span></div></article>`;
+  return `<article class="ranking-card${rank <= 3 ? ` podium podium-${rank}` : ""}${vascoHighlight ? " vasco-player" : ""}"><span class="ranking-position">${rank}</span>${photoMarkup(item?.player?.photoUrl, name)}<div class="ranking-player"><strong>${playerName}</strong><span>${crest}${esc(teamName)}</span>${secondary ? `<small>${secondary}</small>` : ""}${vascoHighlight ? '<small class="ranking-vasco-tag">DESTAQUE DO VASCO</small>' : ""}</div><div class="ranking-value"><strong>${esc(statValue(item, definition))}</strong><span>${esc(definition.metric)}</span></div></article>`;
 }
 
 export function renderRanking(payload, definition, filteredRows = null) {

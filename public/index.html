@@ -44,19 +44,51 @@
     </nav>
 
     <section id="home" class="tab-view active">
-      <div class="stats">
-        <article class="stat"><span>Posição do Vasco</span><strong id="position">—</strong><small id="zone">Aguardando classificação</small></article>
-        <article class="stat"><span>Pontuação</span><strong id="points">—</strong><small id="record">Aguardando dados</small></article>
-        <article class="stat"><span>Distância do 7º</span><strong id="distance">—</strong><small>diferença de pontos na tabela atual</small></article>
+      <div class="home-intro">
+        <div><p class="eyebrow">PORTAL VASCAÍNO</p><h2>O Vasco em um só lugar</h2><p>Classificação, próximos compromissos, resultados e notícias em uma visão rápida.</p></div>
+        <button id="refresh" class="refresh" type="button">↻ Atualizar dados</button>
       </div>
-      <section class="panel">
-        <div class="section-head">
-          <div><p class="eyebrow">AGENDA</p><h2>Próximos jogos</h2></div>
-          <button id="refresh" class="refresh" type="button">↻ Atualizar</button>
+      <div class="stats home-overview-stats" aria-label="Situação do Vasco no campeonato">
+        <article class="stat"><span>Posição do Vasco</span><strong id="position">—</strong><small id="zone">Aguardando classificação</small></article>
+        <article class="stat"><span>Pontuação e campanha</span><strong id="points">—</strong><small id="record">Aguardando dados</small></article>
+        <article class="stat"><span>Distância para a zona continental</span><strong id="distance">—</strong><small id="distance-label">Aguardando zonas oficiais da API</small></article>
+      </div>
+      <div class="home-dashboard-grid">
+        <div class="home-main-column">
+          <section class="panel home-next-panel">
+            <div class="section-head"><div><p class="eyebrow">PRÓXIMO COMPROMISSO</p><h2>Na agenda</h2></div><span id="home-match-state" class="live-label">Aguardando API</span></div>
+            <div id="home-next-match" aria-live="polite"><div class="loading">Buscando o próximo jogo do Vasco…</div></div>
+            <button class="home-inline-link" type="button" data-home-view="results-view">Ver agenda e resultados <span aria-hidden="true">→</span></button>
+          </section>
+          <section class="panel home-results-panel">
+            <div class="section-head"><div><p class="eyebrow">CAMPANHA RECENTE</p><h2>Últimos resultados</h2></div><button class="home-text-link" type="button" data-home-view="results-view">Todos os jogos →</button></div>
+            <div id="home-last-results" aria-live="polite"><div class="loading">Buscando resultados do Vasco…</div></div>
+          </section>
+          <details class="panel home-full-schedule">
+            <summary><span><small class="eyebrow">TEMPORADA</small><strong>Agenda completa</strong></span><span class="schedule-toggle">+</span></summary>
+            <div id="matches" class="matches" aria-live="polite"><div class="loading">Carregando jogos…</div></div>
+            <p id="match-date" class="footnote"></p>
+          </details>
         </div>
-        <div id="matches" class="matches" aria-live="polite"><div class="loading">Carregando jogos…</div></div>
-        <p id="match-date" class="footnote"></p>
-      </section>
+        <aside class="home-side-column">
+          <section class="panel home-shortcuts-panel">
+            <div class="section-head"><div><p class="eyebrow">ACESSO RÁPIDO</p><h2>Explore o portal</h2></div></div>
+            <nav class="home-shortcuts" aria-label="Acesso rápido às áreas do site">
+              <button type="button" data-home-view="table-view"><span>01</span> Classificação</button>
+              <button type="button" data-home-view="results-view"><span>02</span> Resultados</button>
+              <button type="button" data-home-view="scenarios-view"><span>03</span> Cenários</button>
+              <button type="button" data-home-view="news-view"><span>04</span> Notícias</button>
+              <button type="button" data-home-view="statistics-view"><span>05</span> Estatísticas</button>
+              <button type="button" data-home-view="history-view"><span>06</span> História do Vasco</button>
+            </nav>
+          </section>
+          <section class="panel home-news-panel">
+            <div class="section-head"><div><p class="eyebrow">GIRO CRUZMALTINO</p><h2>Em destaque</h2></div><span class="live-label">ge · RSS</span></div>
+            <div id="home-news-highlights" aria-live="polite"><p class="home-empty">As manchetes serão carregadas do feed público de notícias.</p></div>
+            <button class="home-inline-link" type="button" data-home-view="news-view">Abrir portal de notícias <span aria-hidden="true">→</span></button>
+          </section>
+        </aside>
+      </div>
     </section>
 
     <section id="table-view" class="tab-view">
@@ -65,7 +97,8 @@
           <div><p class="eyebrow">TABELA OFICIAL</p><h2>Brasileirão Série A</h2></div>
           <span class="live-label">TEMPORADA <span class="season-short">2026</span></span>
         </div>
-        <div class="table-scroll"><table class="standings-table">
+        <p class="mobile-table-hint">Em telas pequenas, deslize a tabela na horizontal para consultar todos os dados.</p>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Tabela de classificação; deslize horizontalmente em telas pequenas"><table class="standings-table">
           <thead><tr><th>#</th><th>Clube</th><th>Pts</th><th>J</th><th>V</th><th>E</th><th>D</th><th>GP</th><th>GC</th><th>SG</th><th>Forma (5)</th></tr></thead>
           <tbody id="table"><tr><td colspan="11" class="loading">Buscando classificação…</td></tr></tbody>
         </table></div>

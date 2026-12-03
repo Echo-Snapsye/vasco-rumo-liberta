@@ -84,4 +84,17 @@ export function renderNewsPortal(payload, selectedCategory = "Todas") {
   return `<div class="news-category-bar" aria-label="Categorias de notícias">${categoryButtons}</div><div class="news-layout"><div class="news-main-column">${leadMarkup}${secondaryMarkup}<section class="news-latest-panel"><div class="news-subhead"><p class="eyebrow">ACOMPANHE</p><h3>Últimas notícias</h3></div>${latestMarkup}</section></div>${marketMarkup}</div>`;
 }
 
+export function renderHomeNewsHighlights(payload) {
+  const items = Array.isArray(payload?.data)
+    ? payload.data.slice().sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)).slice(0, 3)
+    : [];
+  if (!items.length) return `<p class="home-empty">${esc(payload?.error || "Nenhuma notícia do Vasco está disponível no feed neste momento.")}</p>`;
+  return `<div class="home-news-list">${items.map((item, index) => {
+    const summary = String(item.description || "").trim();
+    const excerpt = summary ? `${esc(summary.slice(0, 150))}${summary.length > 150 ? "…" : ""}` : "Resumo não disponibilizado pela fonte.";
+    const marketStage = item.market?.stage ? `<span class="home-news-market-stage">${esc(item.market.stage)}</span>` : "";
+    return `<article class="home-news-item${index === 0 ? " featured" : ""}"><a class="home-news-image-link" href="${esc(newsArticlePath(item))}" aria-label="Abrir notícia: ${esc(item.title)}">${imageMarkup(item, "home-news-image")}</a><div class="home-news-copy"><span class="news-category-label">${esc(item.category)}</span>${marketStage}<h3><a href="${esc(newsArticlePath(item))}">${esc(item.title)}</a></h3>${index === 0 ? `<p>${excerpt}</p>` : ""}<small>${esc(item.source || "ge")} · ${esc(formatDate(item.publishedAt))}</small></div></article>`;
+  }).join("")}</div>`;
+}
+
 export { formatDate as formatNewsDate };

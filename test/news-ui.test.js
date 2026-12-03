@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatNewsDate, renderNewsArticle, renderNewsPortal } from "../public/news-ui.js";
+import { formatNewsDate, renderNewsArticle, renderNewsPortal, renderHomeNewsHighlights } from "../public/news-ui.js";
 import { findNewsArticle, newsArticlePath, newsSlugFromPath } from "../public/news-route.js";
 
 const sample = Array.from({ length: 8 }, (_, index) => ({
@@ -29,6 +29,16 @@ test("portal mostra manchete, quatro secundárias, lista cronológica, mercado e
   assert.match(html, /Ler no ge/);
   assert.match(html, /data-news-category="Mercado"/);
   assert.ok(html.indexOf("Vasco notícia 5") < html.indexOf("Vasco notícia 6"));
+});
+
+test("home reutiliza manchetes do mesmo feed, mantém links internos e resumo seguro", () => {
+  const html = renderHomeNewsHighlights({ data: sample });
+  assert.equal((html.match(/class="home-news-item/g) || []).length, 3);
+  assert.match(html, /Vasco negocia reforço/);
+  assert.match(html, /href="\/noticias\//);
+  assert.match(html, /Negociação/);
+  assert.match(html, /Imagem não disponível/);
+  assert.match(renderHomeNewsHighlights({ data: [] }), /Nenhuma notícia do Vasco/);
 });
 
 test("mercado conserva rumores como rumores e distingue saída, sem rotular como confirmação", () => {

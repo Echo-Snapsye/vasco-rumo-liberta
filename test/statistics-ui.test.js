@@ -13,6 +13,8 @@ test("ranking usa posição, foto, jogador, clube e valor da resposta da API", (
   assert.match(html, /Vasco/);
   assert.match(html, />12</);
   assert.match(html, /18 jogos/);
+  assert.match(html, /vasco-player/);
+  assert.match(html, /DESTAQUE DO VASCO/);
 });
 
 test("foto ausente usa placeholder neutro e valores ausentes não viram estatística inventada", () => {
