@@ -10,6 +10,7 @@ test("história tem cronologia ordenada, marcos datados e fontes em todos os eve
   assert.match(html, /1898/);
   assert.match(html, /A Resposta Histórica/);
   assert.match(html, /Campeonato Sul-Americano de Campeões/);
+  assert.match(html, /Quarto título brasileiro/);
   assert.match(html, /distinto da atual Copa Libertadores/);
   assert.match(html, /Fonte: CBF/);
 });
