@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { formatResultDate, formatResultTime, groupResults } from "../public/results-ui.js";
 
 const game = (id, date, round, extra = {}) => ({
@@ -40,4 +41,12 @@ test("descarta outras temporadas, partidas não encerradas e IDs duplicados", ()
   assert.equal(groups.reduce((sum, group) => sum + group.matches.length, 0), 2);
   assert.equal(groups.at(-1).date, null);
   assert.equal(groups.at(-1).matches[0].id, 4);
+});
+
+test("HTML oferece os controles de agrupamento e descreve o arquivo da temporada", async () => {
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  assert.match(html, /data-results-mode="date"/);
+  assert.match(html, /data-results-mode="round"/);
+  assert.match(html, /Todos os jogos finalizados que a API disponibiliza para a temporada atual/);
+  assert.match(html, /script\.js\?v=history-results-2/);
 });

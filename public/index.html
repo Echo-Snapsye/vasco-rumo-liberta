@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=player-history-1">
+  <link rel="stylesheet" href="/style.css?v=history-results-2">
 </head>
 <body>
   <div class="topline" aria-hidden="true"></div>
@@ -80,7 +80,11 @@
           <div><p class="eyebrow">PLACARES</p><h2>Resultados recentes</h2></div>
           <span class="live-label">FONTE RAPIDAPI</span>
         </div>
-        <p class="results-help">Partidas encerradas nas últimas semanas. Os placares são recebidos da API.</p>
+        <p class="results-help">Todos os jogos finalizados que a API disponibiliza para a temporada atual. Os grupos e a ordem são montados localmente; partidas de outras temporadas são descartadas.</p>
+        <div class="results-view-toggle" role="group" aria-label="Organizar resultados">
+          <button type="button" class="results-mode active" data-results-mode="date" aria-pressed="true">Agrupar por data</button>
+          <button type="button" class="results-mode" data-results-mode="round" aria-pressed="false">Agrupar por rodada</button>
+        </div>
         <div id="results" class="matches" aria-live="polite"><div class="loading">Carregando resultados…</div></div>
         <p id="results-date" class="footnote"></p>
       </section>
@@ -167,6 +171,6 @@
     <footer><span>Feito por torcedor, para torcedor.</span><span>Este projeto não é oficial do Vasco nem da CBF.</span></footer>
     <div class="signature" aria-label="Assinatura by ecko"><span>by</span> <strong>ecko</strong></div>
   </main>
-  <script type="module" src="/script.js?v=player-history-1"></script>
+  <script type="module" src="/script.js?v=history-results-2"></script>
 </body>
 </html>
