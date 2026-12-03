@@ -17,6 +17,7 @@ const TIMEZONE = "America/Sao_Paulo";
 const NEWS_FEED_URL = "https://pox.globo.com/rss/ge/futebol/times/vasco";
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "public");
 const MATCH_PAGE_SIZE = 100;
+const RAPIDAPI_MONTHLY_LIMIT = 500;
 
 const cache = new Map();
 const inFlight = new Map();
@@ -61,8 +62,18 @@ class ProviderError extends Error {
   }
 }
 
+class BudgetProtectionError extends ProviderError {
+  constructor(endpoint, calls) {
+    super(429);
+    this.name = "BudgetProtectionError";
+    this.resource = normalizedResource(endpoint);
+    this.calls = calls;
+  }
+}
+
 function safeErrorMessage(error) {
   if (error?.name === "NewsSourceError") return "O feed de notícias do ge está indisponível. Tente novamente mais tarde.";
+  if (error?.name === "BudgetProtectionError") return "A consulta externa foi suspensa pela proteção da franquia RapidAPI. Dados em cache continuam disponíveis; tente novamente após a renovação mensal ou quando houver margem.";
   if (error?.status === 429) return "A RapidAPI limitou as consultas. Os dados em cache continuam disponíveis; tente novamente mais tarde.";
   if (error?.status === 401 || error?.status === 403) return "A API recusou a credencial ou o plano atual. Confira RAPIDAPI_KEY e a assinatura no Render.";
   if (error?.status === 503 && !RAPIDAPI_KEY) return "API não configurada no servidor. Defina RAPIDAPI_KEY nas variáveis de ambiente.";
@@ -90,9 +101,48 @@ function usageDate(timestamp = Date.now()) {
 function usageDay(timestamp = Date.now()) {
   const day = usageDate(timestamp);
   if (!rapidApiUsageByDay.has(day)) {
-    rapidApiUsageByDay.set(day, { calls: 0, successes: 0, failures: 0, rateLimited: 0, cacheHits: 0, cacheMisses: 0, coalesced: 0, endpoints: {} });
+    rapidApiUsageByDay.set(day, { calls: 0, successes: 0, failures: 0, rateLimited: 0, cacheHits: 0, cacheMisses: 0, coalesced: 0, blockedAttempts: {}, endpoints: {} });
   }
   return rapidApiUsageByDay.get(day);
+}
+
+function rapidApiMonthlyCalls(timestamp = Date.now()) {
+  const month = usageDate(timestamp).slice(0, 7);
+  let calls = 0;
+  for (const [date, daily] of rapidApiUsageByDay) if (date.startsWith(month)) calls += daily.calls;
+  return calls;
+}
+
+function protectionBand(calls) {
+  if (calls >= RAPIDAPI_MONTHLY_LIMIT) return { id: "exhausted", label: "Limite local atingido", threshold: 500, blockedResources: ["todos os endpoints RapidAPI"] };
+  if (calls >= 475) return { id: "core-only", label: "Somente dados prioritários", threshold: 475, blockedResources: ["resultados históricos", "times", "rankings", "elenco", "perfis", "escalações"] };
+  if (calls >= 425) return { id: "reduced", label: "Consultas sob demanda suspensas", threshold: 425, blockedResources: ["rankings", "elenco", "perfis", "escalações", "outros endpoints não essenciais"] };
+  if (calls >= 350) return { id: "warning", label: "Consumo elevado", threshold: 350, blockedResources: [] };
+  return { id: "normal", label: "Funcionamento normal", threshold: 0, blockedResources: [] };
+}
+
+function rapidApiPriority(endpoint) {
+  let pathname;
+  try { pathname = new URL(endpoint, API_BASE).pathname; } catch { pathname = "/unknown"; }
+  if (["/standings", "/matches/next", "/matches/live"].includes(pathname)) return "core";
+  if (pathname === "/matches") return "historical";
+  if (pathname.startsWith("/stats/") || /^\/players\/\d+$/.test(pathname) || /^\/teams\/\d+\/squad$/.test(pathname) || /^\/matches\/\d+$/.test(pathname)) return "on-demand";
+  if (pathname === "/teams") return "support";
+  return "nonessential";
+}
+
+function rapidApiCallAllowed(endpoint, calls = rapidApiMonthlyCalls()) {
+  const priority = rapidApiPriority(endpoint);
+  if (calls >= RAPIDAPI_MONTHLY_LIMIT) return false;
+  if (calls >= 475) return priority === "core";
+  if (calls >= 425) return priority !== "on-demand" && priority !== "nonessential";
+  return true;
+}
+
+function recordBlockedAttempt(endpoint) {
+  const resource = normalizedResource(endpoint);
+  const day = usageDay();
+  day.blockedAttempts[resource] = (day.blockedAttempts[resource] || 0) + 1;
 }
 
 function normalizedResource(endpoint) {
@@ -154,9 +204,10 @@ function rapidApiUsageSnapshot() {
   const today = usageDate(now);
   const month = today.slice(0, 7);
   const matchingDays = [...rapidApiUsageByDay.entries()].filter(([date]) => date.startsWith(month)).sort(([a], [b]) => a.localeCompare(b));
-  const monthly = { calls: 0, successes: 0, failures: 0, rateLimited: 0, cacheHits: 0, cacheMisses: 0, coalesced: 0, endpoints: {} };
+  const monthly = { calls: 0, successes: 0, failures: 0, rateLimited: 0, cacheHits: 0, cacheMisses: 0, coalesced: 0, blockedAttempts: {}, endpoints: {} };
   for (const [, daily] of matchingDays) {
     for (const field of ["calls", "successes", "failures", "rateLimited", "cacheHits", "cacheMisses", "coalesced"]) monthly[field] += daily[field];
+    for (const [resource, count] of Object.entries(daily.blockedAttempts || {})) monthly.blockedAttempts[resource] = (monthly.blockedAttempts[resource] || 0) + count;
     for (const [resource, counts] of Object.entries(daily.endpoints)) {
       const total = monthly.endpoints[resource] || { calls: 0, successes: 0, failures: 0, rateLimited: 0 };
       for (const field of ["calls", "successes", "failures", "rateLimited"]) total[field] += counts[field];
@@ -169,12 +220,20 @@ function rapidApiUsageSnapshot() {
     ? Math.max(1, Number(today.slice(8, 10)) - Number(usageDate(processStart.getTime()).slice(8, 10)) + 1)
     : Number(today.slice(8, 10));
   const daysInMonth = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
+  const band = protectionBand(monthly.calls);
   return {
-    limit: 500,
+    limit: RAPIDAPI_MONTHLY_LIMIT,
     month,
     trackingSince: processStart.toISOString(),
     lastCallAt: rapidApiLastCallAt,
     monthly: { ...monthly, projection: monthly.calls ? Math.round(monthly.calls / observedDays * daysInMonth) : null, observedDays },
+    protection: {
+      ...band,
+      calls: monthly.calls,
+      percent: Math.min(100, Math.floor(monthly.calls / RAPIDAPI_MONTHLY_LIMIT * 100)),
+      blockedAttempts: monthly.blockedAttempts,
+      accounting: "Contagem local em memória; não é o consumo oficial da RapidAPI.",
+    },
     daily: matchingDays.slice(-31).map(([date, counts]) => ({ date, ...counts })),
     persistence: "memory-only",
   };
@@ -214,6 +273,14 @@ function requireAdmin(req, res, next) {
 async function providerGet(endpoint) {
   if (!RAPIDAPI_KEY) throw new ProviderError(503);
   if (Date.now() < rateLimitedUntil) throw new ProviderError(429, rateLimitedUntil - Date.now());
+
+  // Admission and call reservation are synchronous and precede fetch, so concurrent
+  // distinct requests cannot spend the same final local slot.
+  const calls = rapidApiMonthlyCalls();
+  if (!rapidApiCallAllowed(endpoint, calls)) {
+    recordBlockedAttempt(endpoint);
+    throw new BudgetProtectionError(endpoint, calls);
+  }
 
   let response;
   const usageCall = beginRapidApiCall(endpoint);
@@ -339,6 +406,12 @@ async function loadPlayerRanking(key) {
 
 async function loadVascoSquad() {
   return cached(`squad:vasco:${STATISTICS_SEASON}`, async () => {
+    // The squad is blocked at 85%; check before resolving its team ID so a
+    // secondary lookup of /teams does not spend quota for an already denied view.
+    if (!rapidApiCallAllowed("/teams/0/squad")) {
+      recordBlockedAttempt("/teams/0/squad");
+      throw new BudgetProtectionError("/teams/0/squad", rapidApiMonthlyCalls());
+    }
     const teamsResult = await loadTeams();
     const teams = dataArray(teamsResult.body);
     const vasco = teams.find(team => team?.slug === "vasco-da-gama");
@@ -642,13 +715,29 @@ app.post("/api/refresh", async (_req, res) => {
     return;
   }
   lastManualRefresh = now;
-  try {
-    const [standings, next, recent] = await Promise.all([
-      loadStandings(true), loadNext(true), loadRecent(true),
-    ]);
-    res.set("Cache-Control", "no-store");
-    res.json({ ok: true, updatedAt: Date.now(), stale: standings.stale || next.stale || recent.stale });
-  } catch (error) { routeError(res, error); }
+  const refreshRecent = rapidApiCallAllowed(`/matches${seasonQuery({ status: "finished" })}`);
+  const jobs = [
+    loadStandings(true),
+    loadNext(true),
+    refreshRecent ? loadRecent(true) : Promise.resolve(null),
+  ];
+  const [standings, next, recent] = await Promise.allSettled(jobs);
+  const coreFailures = [standings, next].filter(result => result.status === "rejected");
+  const failures = [standings, next, recent].filter(result => result.status === "rejected");
+  const values = [standings, next, recent].filter(result => result.status === "fulfilled" && result.value).map(result => result.value);
+  const blockedResources = new Set();
+  for (const failure of failures) if (failure.reason?.name === "BudgetProtectionError") blockedResources.add(failure.reason.resource);
+  if (!refreshRecent) blockedResources.add("/matches");
+  const warning = failures[0]?.reason ? safeErrorMessage(failures[0].reason)
+    : values.find(value => value.warning)?.warning
+      || (blockedResources.size ? "Resultados históricos mantidos em cache; a proteção priorizou classificação, próximos jogos e placares ao vivo." : null);
+  res.set("Cache-Control", "no-store");
+  if (coreFailures.length) {
+    const error = coreFailures[0].reason;
+    res.status(error?.status === 429 ? 429 : 503).json({ ok: false, error: safeErrorMessage(error), retryAfterSeconds: error?.retryAfterMs ? Math.ceil(error.retryAfterMs / 1000) : null, blockedResources: [...blockedResources] });
+    return;
+  }
+  res.json({ ok: coreFailures.length === 0, updatedAt: Date.now(), stale: values.some(value => value.stale), partial: failures.length > 0 || blockedResources.size > 0, warning, blockedResources: [...blockedResources] });
 });
 
 app.use("/api", (_req, res) => res.status(404).json({ error: "Rota de dados não encontrada." }));
@@ -657,4 +746,4 @@ if (process.env.NODE_ENV !== "test") {
   app.listen(PORT, () => console.log(`Vasco: Rumo à Libertadores ativo na porta ${PORT}`));
 }
 
-export { app };
+export { app, providerGet, rapidApiUsageSnapshot, rapidApiCallAllowed, protectionBand };

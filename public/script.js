@@ -555,10 +555,11 @@ async function loadInitial() {
     request("/api/scenarios").then(data => { state.scenarios = data; state.apiConnected = true; }),
   ]);
   const errors = results.filter(result => result.status === "rejected").map(result => result.reason.message);
+  const staleSections = [state.standings, state.next, state.recent, state.scenarios].filter(payload => payload?.stale).length;
   renderAll();
   if (state.apiConnected) {
     setConnection(true, "Fonte RapidAPI disponível");
-    setNotice(errors.length ? "Alguns dados não puderam ser atualizados; as seções disponíveis continuam visíveis." : "Dados carregados. A atualização automática respeita o cache e os limites da RapidAPI.", errors.length ? "" : "success");
+    setNotice(errors.length ? "Alguns dados não puderam ser atualizados; as seções disponíveis continuam visíveis." : staleSections ? "Proteção de consumo ou indisponibilidade do provedor: exibindo cópias em cache que podem estar desatualizadas." : "Dados carregados. A atualização automática respeita o cache e os limites da RapidAPI.", errors.length || staleSections ? "" : "success");
   } else {
     setConnection(false, "Dados indisponíveis");
     setNotice(errors[0] || "A API não está disponível neste momento.", "error");
@@ -579,8 +580,9 @@ async function manualRefresh() {
   button.textContent = "Atualizando…";
   setNotice("Solicitando atualização ao servidor…");
   try {
-    await request("/api/refresh", { method: "POST" });
+    const refreshResult = await request("/api/refresh", { method: "POST" });
     await loadInitial();
+    if (refreshResult.warning) setNotice(refreshResult.warning, refreshResult.stale ? "" : "success");
   } catch (error) {
     setNotice(error.message, "error");
   } finally {
