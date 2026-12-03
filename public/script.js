@@ -4,6 +4,7 @@ import { formatMatchClock, matchClockId, normalizeMatchStatus, syncMatchClock } 
 import { renderLineupDetails } from "/lineup-ui.js?v=lineups-1";
 import { renderNewsPortal, renderNewsArticle, formatNewsDate } from "/news-ui.js?v=news-article-1";
 import { findNewsArticle, newsSlugFromPath } from "/news-route.js?v=article-1";
+import { PLAYER_RANKINGS, renderRanking, renderSquad } from "/statistics-ui.js?v=statistics-1";
 
 const $ = id => document.getElementById(id);
 const newsStorySlug = newsSlugFromPath(location.pathname);
@@ -25,6 +26,9 @@ let newsLoadedAt = 0;
 let newsLoading = false;
 let newsRetryAt = 0;
 let selectedNewsCategory = "Todas";
+const statisticsCache = new Map();
+const statisticsInflight = new Map();
+let activeStatisticsKey = null;
 const esc = value => String(value ?? "").replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
 
 async function request(url, options = {}) {
@@ -348,6 +352,65 @@ async function loadNewsArticle(slug) {
   content.querySelector("[data-news-article-retry]")?.addEventListener("click", () => loadNewsArticle(slug));
 }
 
+function bindStatisticsImages(root) {
+  root.querySelectorAll("[data-stat-photo]").forEach(image => image.addEventListener("error", () => {
+    const fallback = document.createElement("span");
+    fallback.className = `${image.className} photo-placeholder`;
+    fallback.setAttribute("role", "img");
+    fallback.setAttribute("aria-label", "Foto não disponível");
+    fallback.textContent = "V";
+    image.replaceWith(fallback);
+  }, { once: true }));
+}
+
+function paintStatistics(key, entry) {
+  const content = $("statistics-content");
+  content.innerHTML = key === "squad" ? renderSquad(entry.payload) : renderRanking(entry.payload, PLAYER_RANKINGS.find(ranking => ranking.key === key));
+  bindStatisticsImages(content);
+  const updatedAt = entry.payload.updatedAt ? new Date(entry.payload.updatedAt) : new Date(entry.loadedAt);
+  const updatedLabel = Number.isFinite(updatedAt.getTime())
+    ? new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(updatedAt)
+    : "horário indisponível";
+  $("statistics-notice").textContent = `${key === "squad" ? "Elenco do Vasco" : "Ranking"} · temporada 2026 · cache de 24 horas · recebido em ${updatedLabel}${entry.payload.stale ? " · cópia anterior" : ""}`;
+  $("statistics-notice").className = `statistics-notice${entry.payload.stale ? " warning" : ""}`;
+}
+
+async function loadStatistics(key) {
+  const validKey = key === "squad" || PLAYER_RANKINGS.some(ranking => ranking.key === key);
+  if (!validKey) return;
+  activeStatisticsKey = key;
+  document.querySelectorAll("[data-stat-choice]").forEach(button => button.classList.toggle("active", button.dataset.statChoice === key));
+  const cached = statisticsCache.get(key);
+  if (cached && Date.now() - cached.loadedAt < 24 * 60 * 60_000) {
+    paintStatistics(key, cached);
+    return;
+  }
+  if (statisticsInflight.has(key)) return statisticsInflight.get(key);
+  $("statistics-content").innerHTML = '<div class="stats-loading"><span class="stats-spinner"></span> Carregando dados da temporada 2026…</div>';
+  $("statistics-notice").textContent = "Consultando somente a seleção solicitada…";
+  $("statistics-notice").className = "statistics-notice";
+  const endpoint = key === "squad" ? "/api/teams/vasco/squad" : `/api/statistics/${encodeURIComponent(key)}`;
+  const pending = (async () => {
+    try {
+      const payload = await request(endpoint);
+      const entry = { payload, loadedAt: Date.now() };
+      statisticsCache.set(key, entry);
+      if (activeStatisticsKey === key) paintStatistics(key, entry);
+    } catch (error) {
+      if (activeStatisticsKey === key) {
+        $("statistics-content").innerHTML = `<div class="stats-error">${esc(error.message)}<button class="stats-retry" type="button" data-stat-retry="${esc(key)}">Tentar novamente</button></div>`;
+        $("statistics-notice").textContent = "Os dados desta seleção não puderam ser carregados.";
+        $("statistics-notice").className = "statistics-notice warning";
+        $("statistics-content").querySelector("[data-stat-retry]")?.addEventListener("click", () => loadStatistics(key));
+      }
+    } finally {
+      statisticsInflight.delete(key);
+    }
+  })();
+  statisticsInflight.set(key, pending);
+  return pending;
+}
+
 function renderAll() {
   if (state.standings) renderStandings();
   if (state.next) renderMatchCards(dataRows(state.next), $("matches"), "Nenhum jogo próximo foi retornado pela API.");
@@ -415,8 +478,9 @@ document.querySelectorAll(".site-tab").forEach(button => button.addEventListener
   if (button.dataset.view === "news-view") loadNews();
   else clearTimeout(newsRefreshTimer);
 }));
+document.querySelectorAll("[data-stat-choice]").forEach(button => button.addEventListener("click", () => loadStatistics(button.dataset.statChoice)));
 const requestedView = location.hash.slice(1);
-if (["home", "table-view", "results-view", "scenarios-view", "news-view"].includes(requestedView)) {
+if (["home", "table-view", "results-view", "scenarios-view", "news-view", "statistics-view"].includes(requestedView)) {
   document.querySelectorAll(".site-tab").forEach(tab => tab.classList.toggle("active", tab.dataset.view === requestedView));
   document.querySelectorAll(".tab-view").forEach(view => view.classList.toggle("active", view.id === requestedView));
   if (requestedView === "news-view") loadNews();

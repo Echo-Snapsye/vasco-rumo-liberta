@@ -24,7 +24,21 @@ const cacheTtl = {
   // This single feed covers every live fixture; ten minutes limits monthly use.
   live: 10 * 60_000,
   news: 15 * 60_000,
+  statistics: 24 * 60 * 60_000,
+  squad: 24 * 60 * 60_000,
 };
+const STATISTICS_SEASON = "2026";
+const PLAYER_STAT_ENDPOINTS = Object.freeze({
+  scorers: "top-scorers",
+  assists: "top-assists",
+  xg: "expected-goals",
+  xa: "expected-assists",
+  shots: "shots",
+  keyPasses: "key-passes",
+  tackles: "tackles",
+  saves: "saves",
+  cards: "cards",
+});
 let rateLimitedUntil = 0;
 let rateLimitBackoff = 60_000;
 let lastManualRefresh = 0;
@@ -155,6 +169,22 @@ async function loadTeams(force = false) {
   return cached("teams", () => providerGet(`/teams${seasonQuery()}`), cacheTtl.teams, { force });
 }
 
+async function loadPlayerRanking(key) {
+  const endpoint = PLAYER_STAT_ENDPOINTS[key];
+  if (!endpoint) throw new ProviderError(404);
+  return cached(`statistics:${STATISTICS_SEASON}:${key}`, () => providerGet(`/stats/${endpoint}?season=${STATISTICS_SEASON}&limit=50`), cacheTtl.statistics);
+}
+
+async function loadVascoSquad() {
+  return cached(`squad:vasco:${STATISTICS_SEASON}`, async () => {
+    const teamsResult = await loadTeams();
+    const teams = dataArray(teamsResult.body);
+    const vasco = teams.find(team => team?.slug === "vasco-da-gama");
+    if (!vasco?.id) throw new ProviderError(502);
+    return providerGet(`/teams/${encodeURIComponent(vasco.id)}/squad?season=${STATISTICS_SEASON}`);
+  }, cacheTtl.squad);
+}
+
 class NewsSourceError extends Error {
   constructor() {
     super("Falha ao consultar o feed público de notícias.");
@@ -275,7 +305,7 @@ app.get("/api/status", (_req, res) => res.json({
   provider: "RapidAPI • Brasileirão Série A",
   season: SEASON,
   timezone: TIMEZONE,
-  cache: { standingsMinutes: cacheTtl.standings / 60_000, fixturesMinutes: cacheTtl.next / 60_000, newsMinutes: cacheTtl.news / 60_000 },
+  cache: { standingsMinutes: cacheTtl.standings / 60_000, fixturesMinutes: cacheTtl.next / 60_000, newsMinutes: cacheTtl.news / 60_000, statisticsHours: cacheTtl.statistics / 3_600_000, squadHours: cacheTtl.squad / 3_600_000 },
 }));
 
 app.get("/api/standings", async (_req, res) => {
@@ -285,6 +315,20 @@ app.get("/api/standings", async (_req, res) => {
 
 app.get("/api/teams", async (_req, res) => {
   try { replyResource(res, await loadTeams()); }
+  catch (error) { routeError(res, error); }
+});
+
+app.get("/api/statistics/:ranking", async (req, res) => {
+  if (!Object.hasOwn(PLAYER_STAT_ENDPOINTS, req.params.ranking)) {
+    res.status(404).json({ error: "Ranking de estatísticas não encontrado." });
+    return;
+  }
+  try { replyResource(res, await loadPlayerRanking(req.params.ranking)); }
+  catch (error) { routeError(res, error); }
+});
+
+app.get("/api/teams/vasco/squad", async (_req, res) => {
+  try { replyResource(res, await loadVascoSquad()); }
   catch (error) { routeError(res, error); }
 });
 

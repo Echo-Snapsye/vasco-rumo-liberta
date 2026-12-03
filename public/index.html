@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=news-article-1">
+  <link rel="stylesheet" href="/style.css?v=statistics-1">
 </head>
 <body>
   <div class="topline" aria-hidden="true"></div>
@@ -39,6 +39,7 @@
       <button class="site-tab" type="button" data-view="results-view">Resultados</button>
       <button class="site-tab" type="button" data-view="scenarios-view">Cenários</button>
       <button class="site-tab" type="button" data-view="news-view">Notícias</button>
+      <button class="site-tab" type="button" data-view="statistics-view">Estatísticas</button>
     </nav>
 
     <section id="home" class="tab-view active">
@@ -114,6 +115,30 @@
       </section>
     </section>
 
+    <section id="statistics-view" class="tab-view">
+      <section class="panel statistics-page">
+        <div class="section-head">
+          <div><p class="eyebrow">TEMPORADA 2026</p><h2>Estatísticas</h2></div>
+          <span class="live-label">DADOS DA RAPIDAPI</span>
+        </div>
+        <p class="results-help">Cada ranking e o elenco são carregados somente quando você os abre. Os dados ficam em cache por 24 horas.</p>
+        <div class="statistics-actions" id="statistics-actions" aria-label="Rankings e elenco">
+          <button class="statistics-choice" type="button" data-stat-choice="scorers">Artilheiros</button>
+          <button class="statistics-choice" type="button" data-stat-choice="assists">Assistências</button>
+          <button class="statistics-choice" type="button" data-stat-choice="xg">xG</button>
+          <button class="statistics-choice" type="button" data-stat-choice="xa">xA</button>
+          <button class="statistics-choice" type="button" data-stat-choice="shots">Finalizações</button>
+          <button class="statistics-choice" type="button" data-stat-choice="keyPasses">Passes decisivos</button>
+          <button class="statistics-choice" type="button" data-stat-choice="tackles">Desarmes</button>
+          <button class="statistics-choice" type="button" data-stat-choice="saves">Defesas</button>
+          <button class="statistics-choice" type="button" data-stat-choice="cards">Cartões</button>
+          <button class="statistics-choice squad-choice" type="button" data-stat-choice="squad">Elenco do Vasco</button>
+        </div>
+        <p id="statistics-notice" class="statistics-notice" role="status" aria-live="polite">Escolha um ranking ou abra o elenco para carregar os dados.</p>
+        <div id="statistics-content" aria-live="polite"><div class="stats-empty">Selecione uma opção acima.</div></div>
+      </section>
+    </section>
+
     <section id="news-article-view" class="news-article-view" hidden aria-live="polite">
       <div id="news-article-content" class="news-article-content"><div class="news-empty">Carregando notícia…</div></div>
     </section>
@@ -122,6 +147,6 @@
     <footer><span>Feito por torcedor, para torcedor.</span><span>Este projeto não é oficial do Vasco nem da CBF.</span></footer>
     <div class="signature" aria-label="Assinatura by ecko"><span>by</span> <strong>ecko</strong></div>
   </main>
-  <script type="module" src="/script.js?v=news-article-1"></script>
+  <script type="module" src="/script.js?v=statistics-1"></script>
 </body>
 </html>

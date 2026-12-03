@@ -56,6 +56,12 @@ Cada título do portal aponta para uma página interna em `/noticias/{slug}`. A 
 
 Rode `npm test` para validar a leitura RSS, filtro Vasco, deduplicação, datas, imagens, falha da fonte, cache da rota e renderização do portal, além dos testes das funcionalidades existentes.
 
+## Estatísticas de jogadores
+
+A aba **Estatísticas** usa a temporada 2026 e busca somente a seleção que o usuário abrir. Rankings disponíveis: `GET /stats/top-scorers`, `/stats/top-assists`, `/stats/expected-goals`, `/stats/expected-assists`, `/stats/shots`, `/stats/key-passes`, `/stats/tackles`, `/stats/saves` e `/stats/cards`. Cada um tem cache independente de 24 horas e compartilha chamadas simultâneas. O elenco usa `GET /teams/{id}/squad`; o ID do Vasco é resolvido a partir da lista de clubes já cacheada por 24 horas, sem uma consulta adicional quando ela estiver válida.
+
+O uso máximo da área, se todos os nove rankings e o elenco forem abertos após cada expiração diária, é de 10 chamadas por dia (aproximadamente 300 em 30 dias). O consumo real depende das seleções feitas e não há atualização automática por minuto. Campos que a API não informa aparecem como indisponíveis; valores ausentes não são substituídos por estimativas.
+
 ## Matriz de cenários
 
 A matriz combina, no navegador, todas as combinações vitória/empate/derrota dos jogos da próxima rodada que envolvem o Vasco ou clubes próximos ao 7º lugar. A paginação evita criar milhares de linhas no DOM de uma vez. Jogos que não estão pendentes deixam de ser cenários; a tabela e a lista de resultados recebidas da API permanecem como fonte dos fatos.
@@ -67,6 +73,8 @@ Os resultados futuros não têm placares conhecidos. Por isso, o cálculo não i
 - `GET /api/health` — saúde do servidor.
 - `GET /api/status` — temporada, provedor e presença da variável de chave (sem revelar seu valor).
 - `GET /api/standings`, `GET /api/teams`.
+- `GET /api/statistics/{ranking}` — ranking permitido, sempre para a temporada 2026.
+- `GET /api/teams/vasco/squad` — elenco sob demanda para a temporada 2026.
 - `GET /api/matches/next`, `GET /api/matches/recent`.
 - `GET /api/matches/{id}/lineup` — busca sob demanda os detalhes em `GET /matches/{id}`.
 - `GET /noticias/{slug}` — entrega a aplicação na rota da página individual; o cliente resolve a notícia pelo RSS em cache.
