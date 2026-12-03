@@ -264,6 +264,10 @@ app.disable("x-powered-by");
 app.use(express.static(PUBLIC_DIR, { maxAge: "1h", etag: true }));
 app.use(express.json({ limit: "16kb" }));
 
+app.get(/^\/noticias\/[a-z0-9-]{1,80}\/?$/i, (_req, res) => {
+  res.sendFile(path.join(PUBLIC_DIR, "index.html"));
+});
+
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
 app.get("/api/status", (_req, res) => res.json({
   ok: true,

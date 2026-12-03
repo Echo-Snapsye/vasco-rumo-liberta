@@ -2,9 +2,15 @@ import { buildScenarioPage } from "/scenario-engine.js";
 import { buildZoneLegend, getFormResults, getZoneInfo } from "/standings-ui.js?v=zone-form-fix-1";
 import { formatMatchClock, matchClockId, normalizeMatchStatus, syncMatchClock } from "/match-clock.js?v=match-clock-1";
 import { renderLineupDetails } from "/lineup-ui.js?v=lineups-1";
-import { renderNewsPortal, formatNewsDate } from "/news-ui.js?v=news-2";
+import { renderNewsPortal, renderNewsArticle, formatNewsDate } from "/news-ui.js?v=news-article-1";
+import { findNewsArticle, newsSlugFromPath } from "/news-route.js?v=article-1";
 
 const $ = id => document.getElementById(id);
+const newsStorySlug = newsSlugFromPath(location.pathname);
+if (newsStorySlug) {
+  document.body.classList.add("news-reading-mode");
+  $("news-article-view").hidden = false;
+}
 const state = { season: "2026", teams: [], standings: null, next: null, recent: null, scenarios: null, scenarioPage: 1, apiConnected: false };
 const matchClocks = new Map();
 const lineupDetails = new Map();
@@ -257,13 +263,8 @@ function renderScenarios() {
 
 function newsTabActive() { return $("news-view").classList.contains("active"); }
 
-function renderNews() {
-  $("news-content").innerHTML = renderNewsPortal(newsPayload, selectedNewsCategory);
-  $("news-content").querySelectorAll("[data-news-category]").forEach(button => button.addEventListener("click", () => {
-    selectedNewsCategory = button.dataset.newsCategory;
-    renderNews();
-  }));
-  $("news-content").querySelectorAll("[data-news-image]").forEach(image => image.addEventListener("error", () => {
+function bindNewsImages(root) {
+  root.querySelectorAll("[data-news-image]").forEach(image => image.addEventListener("error", () => {
     const placeholder = document.createElement("div");
     placeholder.className = `${image.className} news-image-empty`;
     placeholder.setAttribute("role", "img");
@@ -271,6 +272,15 @@ function renderNews() {
     placeholder.textContent = "Imagem não disponível";
     image.replaceWith(placeholder);
   }, { once: true }));
+}
+
+function renderNews() {
+  $("news-content").innerHTML = renderNewsPortal(newsPayload, selectedNewsCategory);
+  $("news-content").querySelectorAll("[data-news-category]").forEach(button => button.addEventListener("click", () => {
+    selectedNewsCategory = button.dataset.newsCategory;
+    renderNews();
+  }));
+  bindNewsImages($("news-content"));
 }
 
 function scheduleNewsRefresh() {
@@ -318,6 +328,24 @@ async function loadNews(force = false) {
     newsLoading = false;
     scheduleNewsRefresh();
   }
+}
+
+async function loadNewsArticle(slug) {
+  const content = $("news-article-content");
+  content.innerHTML = '<div class="news-empty">Carregando notícia…</div>';
+  try {
+    const payload = await request("/api/news");
+    const item = findNewsArticle(payload.data, slug);
+    content.innerHTML = renderNewsArticle(item);
+    if (item) {
+      document.title = `${item.title} | Vasco: Rumo à Libertadores`;
+      document.querySelector('meta[name="description"]').content = item.description || `${item.title} — notícia do Vasco, publicada por ${item.source || "ge"}.`;
+      bindNewsImages(content);
+    }
+  } catch {
+    content.innerHTML = renderNewsArticle(null, "O serviço de notícias está temporariamente indisponível. Tente novamente ou volte ao portal.");
+  }
+  content.querySelector("[data-news-article-retry]")?.addEventListener("click", () => loadNewsArticle(slug));
 }
 
 function renderAll() {
@@ -387,11 +415,18 @@ document.querySelectorAll(".site-tab").forEach(button => button.addEventListener
   if (button.dataset.view === "news-view") loadNews();
   else clearTimeout(newsRefreshTimer);
 }));
+const requestedView = location.hash.slice(1);
+if (["home", "table-view", "results-view", "scenarios-view", "news-view"].includes(requestedView)) {
+  document.querySelectorAll(".site-tab").forEach(tab => tab.classList.toggle("active", tab.dataset.view === requestedView));
+  document.querySelectorAll(".tab-view").forEach(view => view.classList.toggle("active", view.id === requestedView));
+  if (requestedView === "news-view") loadNews();
+}
 $("refresh").addEventListener("click", manualRefresh);
 $("scenario-prev").addEventListener("click", () => { state.scenarioPage = Math.max(1, state.scenarioPage - 1); renderScenarios(); });
 $("scenario-next").addEventListener("click", () => { state.scenarioPage += 1; renderScenarios(); });
 
-loadInitial().catch(error => {
+if (newsStorySlug) loadNewsArticle(newsStorySlug);
+else loadInitial().catch(error => {
   setConnection(false, "Dados indisponíveis");
   setNotice(error.message, "error");
   showSectionErrors(error.message);
@@ -401,6 +436,7 @@ loadInitial().catch(error => {
 setInterval(tickMatchClocks, 1000);
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible") return;
+  if (newsStorySlug) return;
   tickMatchClocks();
   clearTimeout(autoRefreshTimer);
   loadInitial().catch(error => setNotice(error.message, "error")).finally(scheduleAutoRefresh);

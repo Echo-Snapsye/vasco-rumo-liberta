@@ -81,3 +81,23 @@ test("falha do RSS retorna mensagem segura e termina sem carregamento infinito",
     else process.env.NODE_ENV = oldEnv;
   }
 });
+
+test("URL individual pode ser aberta e atualizada diretamente no servidor", async () => {
+  const oldEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = "test";
+  const { app } = await import(`../server.js?news-permalink-route-test=${Date.now()}`);
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await once(server, "listening");
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/noticias/vasco-noticia-abc123`);
+    const html = await response.text();
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type"), /text\/html/);
+    assert.match(html, /news-article-view/);
+    assert.match(html, /by ecko/);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    if (oldEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = oldEnv;
+  }
+});

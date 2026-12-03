@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=news-2">
+  <link rel="stylesheet" href="/style.css?v=news-article-1">
 </head>
 <body>
   <div class="topline" aria-hidden="true"></div>
@@ -114,10 +114,14 @@
       </section>
     </section>
 
+    <section id="news-article-view" class="news-article-view" hidden aria-live="polite">
+      <div id="news-article-content" class="news-article-content"><div class="news-empty">Carregando notícia…</div></div>
+    </section>
+
     <div id="notice" class="notice" role="status" aria-live="polite">Conectando à fonte de dados…</div>
     <footer><span>Feito por torcedor, para torcedor.</span><span>Este projeto não é oficial do Vasco nem da CBF.</span></footer>
     <div class="signature" aria-label="Assinatura by ecko"><span>by</span> <strong>ecko</strong></div>
   </main>
-  <script type="module" src="/script.js?v=news-2"></script>
+  <script type="module" src="/script.js?v=news-article-1"></script>
 </body>
 </html>

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatNewsDate, renderNewsPortal } from "../public/news-ui.js";
+import { formatNewsDate, renderNewsArticle, renderNewsPortal } from "../public/news-ui.js";
+import { findNewsArticle, newsArticlePath, newsSlugFromPath } from "../public/news-route.js";
 
 const sample = Array.from({ length: 8 }, (_, index) => ({
   id: `https://ge.globo.com/futebol/times/vasco/noticia/${index}`,
@@ -51,4 +52,36 @@ test("renderização escapa texto e não duplica item nas faixas editoriais", ()
 test("datas são exibidas em horário de Brasília e datas inválidas têm fallback", () => {
   assert.match(formatNewsDate("2026-12-02T20:00:00.000Z"), /17:00/);
   assert.equal(formatNewsDate("bad-date"), "Data não informada");
+});
+
+test("manchetes geram URLs internas estáveis, resolvíveis após abrir ou atualizar a página", () => {
+  const item = sample[0];
+  const url = newsArticlePath(item);
+  assert.match(url, /^\/noticias\/vasco-negocia-reforco-[a-z0-9]+$/);
+  const slug = newsSlugFromPath(url);
+  assert.equal(findNewsArticle(sample, slug), item);
+  assert.equal(findNewsArticle(sample, "noticia-removida-abc123"), null);
+  assert.equal(newsSlugFromPath("/noticias/slug/extra"), null);
+  const portal = renderNewsPortal({ data: sample });
+  assert.match(portal, new RegExp(`href="${url}"`));
+});
+
+test("página interna mostra resumo fornecido, crédito e botão externo para a fonte", () => {
+  const item = { ...sample[0], description: "Resumo fornecido pelo RSS <sem copiar matéria>" };
+  const html = renderNewsArticle(item);
+  assert.match(html, /news-reading-article/);
+  assert.match(html, /Resumo fornecido pelo RSS &lt;sem copiar matéria&gt;/);
+  assert.match(html, /Vasco negocia reforço/);
+  assert.match(html, /Ler matéria completa no ge/);
+  assert.match(html, /href="https:\/\/ge\.globo\.com\/futebol\/times\/vasco\/noticia\/0" target="_blank" rel="noopener noreferrer"/);
+  assert.match(html, /Voltar às notícias/);
+});
+
+test("notícia removida do RSS tem estado vazio tratado, sem link externo inventado", () => {
+  const html = renderNewsArticle(null);
+  assert.match(html, /Esta notícia não está mais no feed/);
+  assert.match(html, /Voltar ao portal de notícias/);
+  assert.doesNotMatch(html, /target="_blank"/);
+  const error = renderNewsArticle(null, "Serviço temporariamente indisponível.");
+  assert.match(error, /news-retry-button/);
 });

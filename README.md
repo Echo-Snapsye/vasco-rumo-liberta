@@ -52,6 +52,8 @@ A aba **Notícias** busca o RSS público do ge para Vasco apenas quando é abert
 
 A coluna de mercado só lista itens quando o título indica chegada ou saída. O estágio diferencia rumor, negociação, anúncio pela fonte e notícia sem estágio explícito; não representa por conta própria uma confirmação oficial. A categoria, fonte, data e hora são exibidas junto a cada notícia. Este recurso consulta apenas o feed e páginas públicas do ge; não chama a RapidAPI.
 
+Cada título do portal aponta para uma página interna em `/noticias/{slug}`. A página individual localiza a notícia no mesmo payload do RSS cacheado, exibe somente título, imagem e descrição fornecidos pela fonte (resumo limitado a 420 caracteres), credita o ge e encaminha para o artigo original. Se o item sair do feed, a página mostra uma explicação e um caminho de volta; se a fonte estiver indisponível, oferece nova tentativa. O servidor devolve a aplicação para a rota interna, permitindo abrir, atualizar e compartilhar o endereço sem uma nova integração externa.
+
 Rode `npm test` para validar a leitura RSS, filtro Vasco, deduplicação, datas, imagens, falha da fonte, cache da rota e renderização do portal, além dos testes das funcionalidades existentes.
 
 ## Matriz de cenários
@@ -67,6 +69,8 @@ Os resultados futuros não têm placares conhecidos. Por isso, o cálculo não i
 - `GET /api/standings`, `GET /api/teams`.
 - `GET /api/matches/next`, `GET /api/matches/recent`.
 - `GET /api/matches/{id}/lineup` — busca sob demanda os detalhes em `GET /matches/{id}`.
+- `GET /noticias/{slug}` — entrega a aplicação na rota da página individual; o cliente resolve a notícia pelo RSS em cache.
+- `GET /api/news` — RSS do ge para o Vasco, cacheado por 15 minutos no servidor.
 - `GET /api/scenarios` — dados-base para a matriz local.
 - `POST /api/refresh` — atualiza tabela, agenda e resultados, com limite de uma atualização manual por minuto.
 

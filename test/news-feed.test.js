@@ -26,7 +26,17 @@ test("lê RSS, valida datas e retém apenas notícias identificadas com o Vasco"
   assert.equal(feed.data[0].category, "Mercado");
   assert.equal(feed.data[0].market.direction, "arrival");
   assert.equal(feed.data[0].market.stage, "Negociação");
+  assert.equal(feed.data[0].description, "O Vasco avançou na negociação.");
   assert.equal(feed.data[0].source, "ge");
+});
+
+test("descrição do RSS é tratada como texto e limitada para não reproduzir matéria integral", async () => {
+  const longDescription = "Resumo editorial fornecido pelo RSS. ".repeat(100);
+  const longFeed = `<?xml version="1.0"?><rss version="2.0"><channel><title>ge Vasco</title><item><title>Vasco atualiza informações</title><link>https://ge.globo.com/futebol/times/vasco/noticia/descricao.ghtml</link><pubDate>Wed, 02 Dec 2026 21:34:44 -0000</pubDate><description><![CDATA[${longDescription}]]></description></item></channel></rss>`;
+  const parsed = await parseNewsFeed(longFeed);
+  assert.ok(parsed.data[0].description.length <= 420);
+  assert.ok(parsed.data[0].description.endsWith("…"));
+  assert.doesNotMatch(parsed.data[0].description, /<[^>]*>/);
 });
 
 test("a filtragem exige menção clara ao Vasco no título ou início do resumo", () => {

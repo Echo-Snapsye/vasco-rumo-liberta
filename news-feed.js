@@ -116,6 +116,20 @@ function parsedImage(item) {
   return extractRssImage(item);
 }
 
+function rssDescription(item) {
+  const raw = String(item?.contentSnippet || item?.description || "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;|&#160;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!raw) return "";
+  if (raw.length <= 420) return raw;
+  return `${raw.slice(0, 417).replace(/\s+\S*$/, "")}…`;
+}
+
 export async function parseNewsFeed(xml, now = Date.now()) {
   if (typeof xml !== "string" || !xml.trim() || !/^\s*<\?xml|^\s*<rss\b|^\s*<rdf:RDF\b/i.test(xml)) {
     throw new Error("Feed RSS inválido.");
@@ -137,6 +151,7 @@ export async function parseNewsFeed(xml, now = Date.now()) {
       source: String(item.source?.name || item.source || "ge"),
       publishedAt,
       category,
+      description: rssDescription(item),
       imageUrl: parsedImage(item),
       market: classifyMarket(title),
       _normalizedTitle: normalizeNewsText(title),
