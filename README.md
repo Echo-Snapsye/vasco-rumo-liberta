@@ -37,12 +37,14 @@ O servidor usa os endpoints do host RapidAPI do Brasileirão:
 - `GET /teams?season=2026`
 - `GET /matches/next?season=2026`
 - `GET /matches/live?season=2026` (somente perto do horário dos jogos)
-- `GET /matches?season=2026&status=finished&from=...&to=...&limit=100`
+- `GET /matches?season=2026&status=finished&limit=100&page=n` (paginação conforme o total informado pela API)
 - `GET /matches/{id}` — detalhes de uma partida, consultados somente quando alguém pede a escalação.
 
 As respostas são `{ "data": [...], "meta": {...} }`. A classificação fornece pontos, vitórias, gols e saldo; jogos fornecem `homeTeam`, `awayTeam`, `score`, `status`, `kickoff` e `round`. A integração foi conferida com respostas HTTP 200 para classificação, clubes, próximos jogos e resultados.
 
-O cache fica no servidor, compartilha consultas simultâneas e limita atualizações manuais. A classificação e os próximos jogos têm cache de até seis horas; resultados, doze horas; times, 24 horas. A consulta ao endpoint ao vivo só ocorre perto do horário de partidas e passa pelo mesmo controle de cache. Se a RapidAPI responder 429, o servidor aplica espera crescente e mostra uma mensagem segura. Quando existir dado anterior, ele continua disponível como cópia em cache.
+O cache fica no servidor, compartilha consultas simultâneas e limita atualizações manuais. A classificação e os próximos jogos têm cache-base de 12 horas fora da janela de partidas; quando existe jogo ao vivo ou a até três horas do início/fim, ambos caem para 15 minutos. O feed ao vivo tem cache de 10 minutos, resultados completos de 12 horas e times de 24 horas. Essa janela curta em dias de jogo preserva a sincronização sem consultar o provedor em cada atualização da página. Se a RapidAPI responder 429, o servidor aplica espera crescente e mostra uma mensagem segura. Quando existir dado anterior, ele continua disponível como cópia em cache.
+
+Estimativa de cota no cenário sem jogos próximos: duas cargas diárias de classificação, duas de próximos jogos, uma de times e duas cargas diárias do arquivo de resultados. Com 380 resultados paginados em blocos de 100, isso equivale a até 13 chamadas/dia ou cerca de 390 chamadas em 30 dias. As janelas de jogos e o endpoint ao vivo podem acrescentar chamadas; rankings sob demanda acrescentam até uma chamada por ranking por dia (nove rankings + elenco = até 300/mês se tudo for aberto diariamente), e perfis acrescentam uma por jogador novo em cada janela de cache de 24h. Portanto, abrir tudo diariamente pode ultrapassar 500; o site não pré-carrega esses recursos e o consumo depende do uso. A estimativa não é uma garantia de cota e não inclui outros consumidores da mesma assinatura.
 
 Os detalhes de escalação usam cache individual por partida: 10 minutos para jogos ainda não iniciados, 2 minutos durante partidas ao vivo ou no intervalo e 24 horas para jogos encerrados/cancelados. Consultas simultâneas para o mesmo jogo compartilham uma única chamada. A interface só solicita esses detalhes quando o botão **Ver escalação** é acionado e mantém os dados carregados ao fechar e reabrir a área. A API entrega formação, titulares, banco, posição e número; o endpoint não informa técnico nem confirmação oficial, então o site não os inventa.
 
@@ -68,7 +70,7 @@ Estimativa de consumo da área: até 10 chamadas/dia (cerca de 300 em 30 dias) s
 
 ## História do Vasco
 
-A aba histórica é conteúdo estático no projeto, sem RapidAPI. A linha do tempo e os cards de ídolos incluem links ao Centro de Memória do Vasco, ao site oficial do clube, à CBF e à CONMEBOL. O Campeonato Sul-Americano de Campeões de 1948 é identificado por seu nome histórico e distinguido da atual Copa Libertadores.
+A aba histórica é conteúdo estático no projeto, sem RapidAPI. A linha do tempo e os cards de ídolos incluem links ao Centro de Memória do Vasco, ao site oficial do clube, à CBF e à CONMEBOL. O Campeonato Sul-Americano de Campeões de 1948 é identificado por seu nome histórico e distinguido da atual Copa Libertadores. A lista do Carioca foi corrigida para incluir 1977 e excluir 1974 (vice-campeonato; naquele ano o Vasco conquistou a Taça Oscar Wright, do segundo turno). O Octogonal Rivadávia Corrêa Meyer de 1953 está separado dos títulos de classificação consensual: a ALERJ o descreve como oficial da CBD, enquanto o arquivo anual do clube o coloca na coluna de amistosos; o NETVASCO também o registra entre títulos do time principal. A interface mostra as referências e a divergência sem somá-lo como título oficial incontestado.
 
 ## Matriz de cenários
 

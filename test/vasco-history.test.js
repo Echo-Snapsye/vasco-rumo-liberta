@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { VASCO_HISTORY, VASCO_IDOLS, VASCO_OFFICIAL_TITLES, VASCO_TITLE_CATEGORIES, validateOfficialTitles, renderVascoHistory } from "../public/vasco-history.js";
+import { VASCO_HISTORY, VASCO_IDOLS, VASCO_OFFICIAL_TITLES, VASCO_DISPUTED_TITLES, VASCO_TITLE_CATEGORIES, validateOfficialTitles, renderVascoHistory } from "../public/vasco-history.js";
 
 test("história tem cronologia ordenada, marcos datados e fontes em todos os eventos", () => {
   const html = renderVascoHistory();
@@ -29,10 +29,18 @@ test("catálogo de títulos tem categorias, anos únicos e referências verific�
   assert.ok(VASCO_OFFICIAL_TITLES.every(item => item.years.length > 0 && item.source.url.startsWith("https://")));
   assert.ok(VASCO_OFFICIAL_TITLES.some(item => item.competition.includes("Série A") && item.years.length === 4));
   assert.ok(VASCO_OFFICIAL_TITLES.some(item => item.competition.includes("Campeonato Carioca") && item.years.length === 24));
+  const carioca = VASCO_OFFICIAL_TITLES.find(item => item.competition === "Campeonato Carioca");
+  assert.ok(carioca.years.includes(1977));
+  assert.ok(!carioca.years.includes(1974));
+  assert.equal(VASCO_DISPUTED_TITLES.some(item => item.competition.includes("Octogonal Rivadávia") && item.year === 1953), true);
   const html = renderVascoHistory();
   for (const category of VASCO_TITLE_CATEGORIES) assert.ok(html.includes(category));
-  assert.match(html, /Competições amistosas e invitacionais foram excluídas/i);
-  assert.match(html, /Títulos oficiais/);
+  assert.match(html, /as fontes divergem/i);
+  assert.match(html, /vice-campeão estadual/i);
+  assert.match(html, /ALERJ/);
+  assert.match(html, /Torneio Octogonal Rivadávia Corrêa Meyer/);
+  assert.match(html, /Divergência entre fontes/);
+  assert.match(html, /Competições e títulos/);
 });
 
 test("validador rejeita a mesma conquista repetida e competições amistosas", () => {

@@ -17,9 +17,11 @@ const MATCH_PAGE_SIZE = 100;
 const cache = new Map();
 const inFlight = new Map();
 const cacheTtl = {
-  standings: 6 * 60 * 60_000,
+  // 12h fora da janela de partidas mantém folga para o plano BASIC;
+  // jogos ao vivo/próximos continuam usando atualização curta abaixo.
+  standings: 12 * 60 * 60_000,
   teams: 24 * 60 * 60_000,
-  next: 6 * 60 * 60_000,
+  next: 12 * 60 * 60_000,
   recent: 12 * 60 * 60_000,
   lineup: 10 * 60_000,
   // This single feed covers every live fixture; ten minutes limits monthly use.
@@ -143,21 +145,21 @@ function dataArray(body) {
 
 function inMatchWindow() {
   const matches = dataArray(cache.get("next")?.body);
+  return matchesNeedFrequentUpdates(matches);
+}
+
+function matchesNeedFrequentUpdates(matches) {
   const now = Date.now();
+  const updateWindow = 3 * 60 * 60_000;
   return matches.some(match => {
     const time = matchKickoff(match);
-    return match?.status === "live" || match?.status === "halftime" || (Number.isFinite(time) && time >= now - 6 * 60 * 60_000 && time <= now + 24 * 60 * 60_000);
+    return match?.status === "live" || match?.status === "halftime" || (Number.isFinite(time) && time >= now - updateWindow && time <= now + updateWindow);
   });
 }
 
 function nextCacheDuration(body) {
-  const now = Date.now();
   const matches = dataArray(body);
-  const near = matches.some(match => {
-    const time = matchKickoff(match);
-    return match?.status === "live" || match?.status === "halftime" || (Number.isFinite(time) && time >= now - 6 * 60 * 60_000 && time <= now + 24 * 60 * 60_000);
-  });
-  return near ? 15 * 60_000 : cacheTtl.next;
+  return matchesNeedFrequentUpdates(matches) ? 15 * 60_000 : cacheTtl.next;
 }
 
 async function loadStandings(force = false) {
@@ -245,16 +247,6 @@ async function loadNews() {
 async function loadNext(force = false) {
   const result = await cached("next", () => providerGet(`/matches/next${seasonQuery()}`), nextCacheDuration, { force });
   return result;
-}
-
-function localDate(offsetDays = 0) {
-  const date = new Date(Date.now() + offsetDays * 86_400_000);
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: TIMEZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(date);
 }
 
 async function loadRecent(force = false) {
