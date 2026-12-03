@@ -46,6 +46,14 @@ O cache fica no servidor, compartilha consultas simultâneas e limita atualizaç
 
 Os detalhes de escalação usam cache individual por partida: 10 minutos para jogos ainda não iniciados, 2 minutos durante partidas ao vivo ou no intervalo e 24 horas para jogos encerrados/cancelados. Consultas simultâneas para o mesmo jogo compartilham uma única chamada. A interface só solicita esses detalhes quando o botão **Ver escalação** é acionado e mantém os dados carregados ao fechar e reabrir a área. A API entrega formação, titulares, banco, posição e número; o endpoint não informa técnico nem confirmação oficial, então o site não os inventa.
 
+## Notícias
+
+A aba **Notícias** busca o RSS público do ge para Vasco apenas quando é aberta. O backend valida e filtra manchetes com referência explícita ao Vasco, normaliza links para eliminar URLs repetidas e remove títulos iguais publicados no intervalo de 24 horas. O feed e as requisições simultâneas compartilham cache de 15 minutos; as imagens Open Graph das cinco matérias em destaque ficam em cache por 24 horas. Se o RSS não tiver imagem ou os metadados não puderem ser lidos, a interface mostra um espaço neutro. As matérias continuam na fonte original por link, sem copiar o texto integral.
+
+A coluna de mercado só lista itens quando o título indica chegada ou saída. O estágio diferencia rumor, negociação, anúncio pela fonte e notícia sem estágio explícito; não representa por conta própria uma confirmação oficial. A categoria, fonte, data e hora são exibidas junto a cada notícia. Este recurso consulta apenas o feed e páginas públicas do ge; não chama a RapidAPI.
+
+Rode `npm test` para validar a leitura RSS, filtro Vasco, deduplicação, datas, imagens, falha da fonte, cache da rota e renderização do portal, além dos testes das funcionalidades existentes.
+
 ## Matriz de cenários
 
 A matriz combina, no navegador, todas as combinações vitória/empate/derrota dos jogos da próxima rodada que envolvem o Vasco ou clubes próximos ao 7º lugar. A paginação evita criar milhares de linhas no DOM de uma vez. Jogos que não estão pendentes deixam de ser cenários; a tabela e a lista de resultados recebidas da API permanecem como fonte dos fatos.
@@ -62,4 +70,4 @@ Os resultados futuros não têm placares conhecidos. Por isso, o cálculo não i
 - `GET /api/scenarios` — dados-base para a matriz local.
 - `POST /api/refresh` — atualiza tabela, agenda e resultados, com limite de uma atualização manual por minuto.
 
-Rode `npm test` para validar cenários, relógio, rota/cache e renderização de escalações.
+Rode `npm test` para validar todas as funcionalidades e rotas.

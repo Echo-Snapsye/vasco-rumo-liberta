@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=lineups-1">
+  <link rel="stylesheet" href="/style.css?v=news-1">
 </head>
 <body>
   <div class="topline" aria-hidden="true"></div>
@@ -38,6 +38,7 @@
       <button class="site-tab" type="button" data-view="table-view">Classificação</button>
       <button class="site-tab" type="button" data-view="results-view">Resultados</button>
       <button class="site-tab" type="button" data-view="scenarios-view">Cenários</button>
+      <button class="site-tab" type="button" data-view="news-view">Notícias</button>
     </nav>
 
     <section id="home" class="tab-view active">
@@ -102,10 +103,21 @@
       </section>
     </section>
 
+    <section id="news-view" class="tab-view">
+      <section class="panel news-page">
+        <div class="section-head">
+          <div><p class="eyebrow">GIRO VASCAÍNO</p><h2>Notícias do Vasco</h2></div>
+          <span class="live-label" id="news-updated">Fonte ge · atualização a cada 15 min</span>
+        </div>
+        <p id="news-notice" class="news-notice" role="status" aria-live="polite">As notícias serão carregadas quando você abrir esta aba.</p>
+        <div id="news-content" aria-live="polite"></div>
+      </section>
+    </section>
+
     <div id="notice" class="notice" role="status" aria-live="polite">Conectando à fonte de dados…</div>
     <footer><span>Feito por torcedor, para torcedor.</span><span>Este projeto não é oficial do Vasco nem da CBF.</span></footer>
     <div class="signature" aria-label="Assinatura by ecko"><span>by</span> <strong>ecko</strong></div>
   </main>
-  <script type="module" src="/script.js?v=lineups-1"></script>
+  <script type="module" src="/script.js?v=news-1"></script>
 </body>
 </html>

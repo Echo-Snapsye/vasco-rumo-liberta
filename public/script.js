@@ -2,6 +2,7 @@ import { buildScenarioPage } from "/scenario-engine.js";
 import { buildZoneLegend, getFormResults, getZoneInfo } from "/standings-ui.js?v=zone-form-fix-1";
 import { formatMatchClock, matchClockId, normalizeMatchStatus, syncMatchClock } from "/match-clock.js?v=match-clock-1";
 import { renderLineupDetails } from "/lineup-ui.js?v=lineups-1";
+import { renderNewsPortal, formatNewsDate } from "/news-ui.js?v=news-1";
 
 const $ = id => document.getElementById(id);
 const state = { season: "2026", teams: [], standings: null, next: null, recent: null, scenarios: null, scenarioPage: 1, apiConnected: false };
@@ -12,6 +13,12 @@ const lineupErrors = new Map();
 const lineupRetryAt = new Map();
 const openLineups = new Set();
 let autoRefreshTimer = null;
+let newsRefreshTimer = null;
+let newsPayload = null;
+let newsLoadedAt = 0;
+let newsLoading = false;
+let newsRetryAt = 0;
+let selectedNewsCategory = "Todas";
 const esc = value => String(value ?? "").replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
 
 async function request(url, options = {}) {
@@ -248,6 +255,71 @@ function renderScenarios() {
   $("scenario-date").textContent = state.scenarios.updatedAt ? `Dados recebidos em ${dateTime(new Date(state.scenarios.updatedAt).toISOString())}${state.scenarios.stale ? " · usando cópia em cache" : ""}.` : "";
 }
 
+function newsTabActive() { return $("news-view").classList.contains("active"); }
+
+function renderNews() {
+  $("news-content").innerHTML = renderNewsPortal(newsPayload, selectedNewsCategory);
+  $("news-content").querySelectorAll("[data-news-category]").forEach(button => button.addEventListener("click", () => {
+    selectedNewsCategory = button.dataset.newsCategory;
+    renderNews();
+  }));
+  $("news-content").querySelectorAll("[data-news-image]").forEach(image => image.addEventListener("error", () => {
+    const placeholder = document.createElement("div");
+    placeholder.className = `${image.className} news-image-empty`;
+    placeholder.setAttribute("role", "img");
+    placeholder.setAttribute("aria-label", "Imagem não disponível");
+    placeholder.textContent = "Imagem não disponível";
+    image.replaceWith(placeholder);
+  }, { once: true }));
+}
+
+function scheduleNewsRefresh() {
+  clearTimeout(newsRefreshTimer);
+  if (!newsTabActive()) return;
+  const delay = newsLoadedAt
+    ? Math.max(1_000, 15 * 60_000 - (Date.now() - newsLoadedAt))
+    : newsRetryAt > Date.now() ? newsRetryAt - Date.now() : 0;
+  if (!delay) return;
+  newsRefreshTimer = setTimeout(() => {
+    if (document.visibilityState === "visible" && newsTabActive()) loadNews(true);
+    else scheduleNewsRefresh();
+  }, delay);
+}
+
+async function loadNews(force = false) {
+  if (newsLoading || !newsTabActive()) return;
+  if (!force && newsPayload && Date.now() - newsLoadedAt < 15 * 60_000) {
+    scheduleNewsRefresh();
+    return;
+  }
+  if (newsRetryAt > Date.now() && !newsPayload) return;
+  newsLoading = true;
+  if (!newsPayload) $("news-content").innerHTML = '<div class="news-empty">Carregando notícias do Vasco…</div>';
+  $("news-notice").textContent = "Buscando manchetes públicas do ge…";
+  try {
+    newsPayload = await request("/api/news");
+    newsLoadedAt = Date.now();
+    newsRetryAt = 0;
+    renderNews();
+    const updated = newsPayload.updatedAt ? formatNewsDate(new Date(newsPayload.updatedAt).toISOString()) : "horário indisponível";
+    $("news-updated").textContent = `ge · cache atualizado ${updated}`;
+    $("news-notice").textContent = newsPayload.warning || (newsPayload.stale ? "Fonte indisponível; exibindo a última cópia recebida." : "Manchetes filtradas para o Vasco. Abra o link para ler cada matéria na fonte original.");
+    $("news-notice").className = `news-notice${newsPayload.stale ? " warning" : ""}`;
+  } catch (error) {
+    newsRetryAt = Date.now() + 60_000;
+    $("news-notice").textContent = newsPayload ? `${error.message} Mantendo a última atualização carregada.` : `${error.message} Você poderá tentar novamente em um minuto.`;
+    $("news-notice").className = "news-notice error";
+    if (!newsPayload) {
+      newsPayload = { data: [], error: error.message };
+      renderNews();
+      newsPayload = null;
+    }
+  } finally {
+    newsLoading = false;
+    scheduleNewsRefresh();
+  }
+}
+
 function renderAll() {
   if (state.standings) renderStandings();
   if (state.next) renderMatchCards(dataRows(state.next), $("matches"), "Nenhum jogo próximo foi retornado pela API.");
@@ -312,6 +384,8 @@ async function manualRefresh() {
 document.querySelectorAll(".site-tab").forEach(button => button.addEventListener("click", () => {
   document.querySelectorAll(".site-tab").forEach(tab => tab.classList.toggle("active", tab === button));
   document.querySelectorAll(".tab-view").forEach(view => view.classList.toggle("active", view.id === button.dataset.view));
+  if (button.dataset.view === "news-view") loadNews();
+  else clearTimeout(newsRefreshTimer);
 }));
 $("refresh").addEventListener("click", manualRefresh);
 $("scenario-prev").addEventListener("click", () => { state.scenarioPage = Math.max(1, state.scenarioPage - 1); renderScenarios(); });
@@ -330,4 +404,5 @@ document.addEventListener("visibilitychange", () => {
   tickMatchClocks();
   clearTimeout(autoRefreshTimer);
   loadInitial().catch(error => setNotice(error.message, "error")).finally(scheduleAutoRefresh);
+  if (newsTabActive()) loadNews();
 });

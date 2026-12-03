@@ -1,6 +1,7 @@
 import express from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { extractOgImage, parseNewsFeed } from "./news-feed.js";
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -9,6 +10,7 @@ const RAPIDAPI_KEY = process.env.RAPIDAPI_KEY;
 const RAPIDAPI_HOST = process.env.RAPIDAPI_HOST || "brasileirao-serie-a.p.rapidapi.com";
 const API_BASE = `https://${RAPIDAPI_HOST}`;
 const TIMEZONE = "America/Sao_Paulo";
+const NEWS_FEED_URL = "https://pox.globo.com/rss/ge/futebol/times/vasco";
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "public");
 
 const cache = new Map();
@@ -21,6 +23,7 @@ const cacheTtl = {
   lineup: 10 * 60_000,
   // This single feed covers every live fixture; ten minutes limits monthly use.
   live: 10 * 60_000,
+  news: 15 * 60_000,
 };
 let rateLimitedUntil = 0;
 let rateLimitBackoff = 60_000;
@@ -35,6 +38,7 @@ class ProviderError extends Error {
 }
 
 function safeErrorMessage(error) {
+  if (error?.name === "NewsSourceError") return "O feed de notícias do ge está indisponível. Tente novamente mais tarde.";
   if (error?.status === 429) return "A RapidAPI limitou as consultas. Os dados em cache continuam disponíveis; tente novamente mais tarde.";
   if (error?.status === 401 || error?.status === 403) return "A API recusou a credencial ou o plano atual. Confira RAPIDAPI_KEY e a assinatura no Render.";
   if (error?.status === 503 && !RAPIDAPI_KEY) return "API não configurada no servidor. Defina RAPIDAPI_KEY nas variáveis de ambiente.";
@@ -151,6 +155,62 @@ async function loadTeams(force = false) {
   return cached("teams", () => providerGet(`/teams${seasonQuery()}`), cacheTtl.teams, { force });
 }
 
+class NewsSourceError extends Error {
+  constructor() {
+    super("Falha ao consultar o feed público de notícias.");
+    this.name = "NewsSourceError";
+  }
+}
+
+async function loadOpenGraphImage(articleUrl) {
+  let url;
+  try { url = new URL(articleUrl); } catch { return null; }
+  if (url.protocol !== "https:" || url.hostname !== "ge.globo.com") return null;
+  try {
+    const result = await cached(`news-og:${url.href}`, async () => {
+      const response = await fetch(url, {
+        headers: { Accept: "text/html", "User-Agent": "VascoRumoNoticias/1.0" },
+        signal: AbortSignal.timeout(8_000),
+      });
+      if (!response.ok || !String(response.headers.get("content-type") || "").includes("text/html")) return { imageUrl: null };
+      const contentLength = Number(response.headers.get("content-length"));
+      if (Number.isFinite(contentLength) && contentLength > 2_000_000) return { imageUrl: null };
+      const html = await response.text();
+      if (html.length > 2_000_000) return { imageUrl: null };
+      return { imageUrl: extractOgImage(html, url.href) };
+    }, 24 * 60 * 60_000);
+    return result.body.imageUrl || null;
+  } catch {
+    // A card stays available with its neutral image placeholder if metadata fails.
+    return null;
+  }
+}
+
+async function loadNews() {
+  return cached("news", async () => {
+    let response;
+    try {
+      response = await fetch(NEWS_FEED_URL, {
+        headers: { Accept: "application/rss+xml, application/xml, text/xml", "User-Agent": "VascoRumoNoticias/1.0" },
+        signal: AbortSignal.timeout(10_000),
+      });
+    } catch {
+      throw new NewsSourceError();
+    }
+    if (!response.ok || !String(response.headers.get("content-type") || "").match(/xml|rss/i)) throw new NewsSourceError();
+
+    let parsed;
+    try { parsed = await parseNewsFeed(await response.text()); }
+    catch { throw new NewsSourceError(); }
+
+    const featured = parsed.data.slice(0, 5);
+    const images = await Promise.all(featured.map(async item => [item.id, item.imageUrl || await loadOpenGraphImage(item.url)]));
+    const imageById = new Map(images);
+    const data = parsed.data.map(item => ({ ...item, imageUrl: imageById.get(item.id) || item.imageUrl || null }));
+    return { source: "ge", sourceLabel: "ge", fetchedAt: parsed.fetchedAt, data };
+  }, cacheTtl.news);
+}
+
 async function loadNext(force = false) {
   const result = await cached("next", () => providerGet(`/matches/next${seasonQuery()}`), nextCacheDuration, { force });
   return result;
@@ -211,7 +271,7 @@ app.get("/api/status", (_req, res) => res.json({
   provider: "RapidAPI • Brasileirão Série A",
   season: SEASON,
   timezone: TIMEZONE,
-  cache: { standingsMinutes: cacheTtl.standings / 60_000, fixturesMinutes: cacheTtl.next / 60_000 },
+  cache: { standingsMinutes: cacheTtl.standings / 60_000, fixturesMinutes: cacheTtl.next / 60_000, newsMinutes: cacheTtl.news / 60_000 },
 }));
 
 app.get("/api/standings", async (_req, res) => {
@@ -292,6 +352,17 @@ app.get("/api/matches/:id/lineup", async (req, res) => {
       return;
     }
     routeError(res, error);
+  }
+});
+
+app.get("/api/news", async (_req, res) => {
+  try {
+    const result = await loadNews();
+    res.set("Cache-Control", "no-store");
+    res.json({ ...result.body, stale: result.stale, updatedAt: result.cachedAt, warning: result.warning || null });
+  } catch (error) {
+    res.set("Cache-Control", "no-store");
+    res.status(503).json({ error: safeErrorMessage(error) });
   }
 });
 

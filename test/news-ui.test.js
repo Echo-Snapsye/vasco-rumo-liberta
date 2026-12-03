@@ -1,0 +1,40 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { formatNewsDate, renderNewsPortal } from "../public/news-ui.js";
+
+const sample = Array.from({ length: 8 }, (_, index) => ({
+  id: `https://ge.globo.com/futebol/times/vasco/noticia/${index}`,
+  title: index === 0 ? "Vasco negocia reforço" : `Vasco notícia ${index}`,
+  url: `https://ge.globo.com/futebol/times/vasco/noticia/${index}`,
+  source: "ge",
+  publishedAt: new Date(Date.UTC(2026, 11, 2, 20 - index)).toISOString(),
+  category: index === 0 ? "Mercado" : "Profissional",
+  imageUrl: index === 0 ? "https://s2-ge.glbimg.com/vasco.jpg" : null,
+  market: index === 0 ? { direction: "arrival", stage: "Negociação" } : null,
+}));
+
+test("portal mostra manchete, quatro secundárias, lista cronológica, mercado e placeholders", () => {
+  const html = renderNewsPortal({ data: sample });
+  assert.match(html, /Vasco negocia reforço/);
+  assert.equal((html.match(/class="news-secondary"/g) || []).length, 4);
+  assert.equal((html.match(/class="news-latest-item"/g) || []).length, 3);
+  assert.match(html, /Chegadas/);
+  assert.match(html, /Negociação/);
+  assert.match(html, /Imagem não disponível/);
+  assert.match(html, /Ler no ge/);
+  assert.match(html, /data-news-category="Mercado"/);
+  assert.ok(html.indexOf("Vasco notícia 5") < html.indexOf("Vasco notícia 6"));
+});
+
+test("renderização escapa texto e não duplica item nas faixas editoriais", () => {
+  const item = { ...sample[0], title: "Vasco <script>alert(1)</script>" };
+  const html = renderNewsPortal({ data: [item] });
+  assert.doesNotMatch(html, /<script>alert/);
+  assert.match(html, /&lt;script&gt;/);
+  assert.match(html, /Vasco &lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+});
+
+test("datas são exibidas em horário de Brasília e datas inválidas têm fallback", () => {
+  assert.match(formatNewsDate("2026-12-02T20:00:00.000Z"), /17:00/);
+  assert.equal(formatNewsDate("bad-date"), "Data não informada");
+});
