@@ -5,7 +5,8 @@ import { renderLineupDetails } from "/lineup-ui.js?v=lineups-1";
 import { renderNewsPortal, renderNewsArticle, formatNewsDate } from "/news-ui.js?v=news-article-1";
 import { findNewsArticle, newsSlugFromPath } from "/news-route.js?v=article-1";
 import { PLAYER_RANKINGS, renderRanking, renderSquad, renderPlayerProfile, collectComparablePlayers, renderComparator, renderComparison, filterPlayerRows } from "/statistics-ui.js?v=player-history-1";
-import { renderVascoHistory } from "/vasco-history.js?v=history-1";
+import { renderVascoHistory } from "/vasco-history.js?v=history-titles-2";
+import { groupResults, formatResultDate, formatResultTime } from "/results-ui.js?v=results-groups-1";
 
 const $ = id => document.getElementById(id);
 const newsStorySlug = newsSlugFromPath(location.pathname);
@@ -19,6 +20,8 @@ if (playerProfileId) {
   $("player-profile-view").hidden = false;
 }
 const state = { season: "2026", teams: [], standings: null, next: null, recent: null, scenarios: null, scenarioPage: 1, apiConnected: false };
+let resultsMode = "date";
+const openResultGroups = new Map();
 const matchClocks = new Map();
 const lineupDetails = new Map();
 const lineupLoads = new Map();
@@ -91,41 +94,38 @@ function renderTeam(team, away = false) {
   return `<span class="team-label${away ? " away" : ""}">${away ? "" : image}<span>${esc(nameOf(team))}</span>${away ? image : ""}</span>`;
 }
 
-function renderMatchCards(matches, target, emptyText) {
-  if (!matches.length) {
-    target.innerHTML = `<div class="loading">${esc(emptyText)}</div>`;
-    return;
-  }
+function matchCardMarkup(match) {
   const now = performance.now();
-  target.innerHTML = matches.map(match => {
-    const date = dateTime(match.kickoff);
-    const status = statusLabel(match);
-    const statusKey = normalizeMatchStatus(match.status);
-    const clockId = matchClockId(match);
-    const clock = syncMatchClock(match, matchClocks.get(clockId), now);
-    matchClocks.set(clockId, clock);
-    const round = match.round == null ? "Brasileirão Série A" : `RODADA ${match.round}`;
-    const statusMarkup = statusKey === "live"
-      ? '<span class="live">● AO VIVO</span>'
-      : statusKey === "halftime"
-        ? '<span class="match-break">INTERVALO</span>'
-        : `<span>${esc(status)}</span>`;
-    const clockMarkup = statusKey === "live" || statusKey === "halftime"
-      ? `<span class="match-clock${clock.baseSeconds == null ? " unavailable" : ""}" data-match-clock-id="${esc(clockId)}" title="${clock.baseSeconds == null ? "A API não informou o minuto da partida" : "Tempo sincronizado pelo minuto oficial da API"}">${esc(formatMatchClock(clock, now))}</span>`
-      : "";
-    const matchId = String(match.id ?? "");
-    const isOpen = openLineups.has(matchId);
-    const lineupMarkup = isOpen
-      ? `<section class="lineup-drawer" id="lineup-${esc(matchId)}" aria-live="polite">${lineupLoads.has(matchId) ? '<div class="lineup-message">Carregando escalações…</div>' : lineupErrors.has(matchId) ? `<div class="lineup-message error">${esc(lineupErrors.get(matchId))}<button class="lineup-retry" type="button" data-lineup-retry="${esc(matchId)}">Tentar novamente</button></div>` : renderLineupDetails(lineupDetails.get(matchId), match)}</section>`
-      : "";
-    return `<article class="match">
-      <div class="match-top"><span>${esc(round)} · ${esc(date)}</span><span class="match-status">${statusMarkup}${clockMarkup}</span></div>
-      <div class="teams">${renderTeam(match.homeTeam)}<span class="score">${esc(matchScore(match))}</span>${renderTeam(match.awayTeam, true)}</div>
-      <div class="match-state">${esc(match.venue || "Brasileirão Série A")}</div>
-      <button class="lineup-toggle" type="button" data-lineup-toggle="${esc(matchId)}" aria-expanded="${isOpen}" aria-controls="lineup-${esc(matchId)}">${isOpen ? "Ocultar escalação" : "Ver escalação"}</button>
-      ${lineupMarkup}
-    </article>`;
-  }).join("");
+  const date = dateTime(match.kickoff);
+  const status = statusLabel(match);
+  const statusKey = normalizeMatchStatus(match.status);
+  const clockId = matchClockId(match);
+  const clock = syncMatchClock(match, matchClocks.get(clockId), now);
+  matchClocks.set(clockId, clock);
+  const round = match.round == null ? "Brasileirão Série A" : `RODADA ${match.round}`;
+  const statusMarkup = statusKey === "live"
+    ? '<span class="live">● AO VIVO</span>'
+    : statusKey === "halftime"
+      ? '<span class="match-break">INTERVALO</span>'
+      : `<span>${esc(status)}</span>`;
+  const clockMarkup = statusKey === "live" || statusKey === "halftime"
+    ? `<span class="match-clock${clock.baseSeconds == null ? " unavailable" : ""}" data-match-clock-id="${esc(clockId)}" title="${clock.baseSeconds == null ? "A API não informou o minuto da partida" : "Tempo sincronizado pelo minuto oficial da API"}">${esc(formatMatchClock(clock, now))}</span>`
+    : "";
+  const matchId = String(match.id ?? "");
+  const isOpen = openLineups.has(matchId);
+  const lineupMarkup = isOpen
+    ? `<section class="lineup-drawer" id="lineup-${esc(matchId)}" aria-live="polite">${lineupLoads.has(matchId) ? '<div class="lineup-message">Carregando escalações…</div>' : lineupErrors.has(matchId) ? `<div class="lineup-message error">${esc(lineupErrors.get(matchId))}<button class="lineup-retry" type="button" data-lineup-retry="${esc(matchId)}">Tentar novamente</button></div>` : renderLineupDetails(lineupDetails.get(matchId), match)}</section>`
+    : "";
+  return `<article class="match">
+    <div class="match-top"><span>${esc(round)} · ${esc(date)}</span><span class="match-status">${statusMarkup}${clockMarkup}</span></div>
+    <div class="teams">${renderTeam(match.homeTeam)}<span class="score">${esc(matchScore(match))}</span>${renderTeam(match.awayTeam, true)}</div>
+    <div class="match-state">${esc(match.venue || "Brasileirão Série A")}</div>
+    <button class="lineup-toggle" type="button" data-lineup-toggle="${esc(matchId)}" aria-expanded="${isOpen}" aria-controls="lineup-${esc(matchId)}">${isOpen ? "Ocultar escalação" : "Ver escalação"}</button>
+    ${lineupMarkup}
+  </article>`;
+}
+
+function bindLineupControls(target) {
   target.querySelectorAll("[data-lineup-toggle]").forEach(button => button.addEventListener("click", () => {
     const id = button.dataset.lineupToggle;
     if (openLineups.has(id)) {
@@ -139,6 +139,42 @@ function renderMatchCards(matches, target, emptyText) {
   }));
   target.querySelectorAll("[data-lineup-retry]").forEach(button => button.addEventListener("click", () => loadLineup(button.dataset.lineupRetry, true)));
   tickMatchClocks();
+}
+
+function renderMatchCards(matches, target, emptyText) {
+  if (!matches.length) {
+    target.innerHTML = `<div class="loading">${esc(emptyText)}</div>`;
+    return;
+  }
+  target.innerHTML = matches.map(matchCardMarkup).join("");
+  bindLineupControls(target);
+}
+
+function renderResults() {
+  const target = $("results");
+  for (const details of target.querySelectorAll(".result-group")) openResultGroups.set(details.dataset.groupKey, details.open);
+  const matches = dataRows(state.recent).filter(match => String(match.season) === String(state.season));
+  const groups = groupResults(matches, { mode: resultsMode, season: state.season });
+  document.querySelectorAll("[data-results-mode]").forEach(button => {
+    button.classList.toggle("active", button.dataset.resultsMode === resultsMode);
+    button.setAttribute("aria-pressed", String(button.dataset.resultsMode === resultsMode));
+  });
+  if (!groups.length) {
+    target.innerHTML = `<div class="loading">${esc(state.recent?.warning || "A API não retornou partidas finalizadas da temporada atual.")}</div>`;
+    return;
+  }
+  target.innerHTML = groups.map((group,index) => {
+    const label = resultsMode === "round"
+      ? (group.round == null ? "Rodada não informada" : `Rodada ${group.round}`)
+      : formatResultDate(group.date);
+    const sublabel = resultsMode === "round"
+      ? `${group.matches.length} partidas · temporada ${esc(state.season)}`
+      : `${group.matches.length} partidas${group.round == null ? "" : ` · rodada ${group.round}`}`;
+    const opened = openResultGroups.has(group.key) ? openResultGroups.get(group.key) : index === 0;
+    return `<details class="result-group" data-group-key="${esc(group.key)}" ${opened ? "open" : ""}><summary><span>${esc(label)}</span><small>${sublabel}</small></summary><div class="result-group-matches">${group.matches.map(match => `<div class="result-match"><div class="result-match-meta"><span>${match.round == null ? "Rodada não informada" : `Rodada ${esc(match.round)}`}</span><time datetime="${esc(match.kickoff || "")}">${esc(formatResultTime(match.kickoff))} BRT</time></div>${matchCardMarkup(match)}</div>`).join("")}</div></details>`;
+  }).join("");
+  bindLineupControls(target);
+  $("results-date").textContent = `${groups.reduce((sum,group) => sum + group.matches.length,0)} partidas encerradas · temporada ${state.season} · cache da API de 12 horas`;
 }
 
 async function loadLineup(id, force = false) {
@@ -496,7 +532,7 @@ async function loadPlayerProfile(id) {
 function renderAll() {
   if (state.standings) renderStandings();
   if (state.next) renderMatchCards(dataRows(state.next), $("matches"), "Nenhum jogo próximo foi retornado pela API.");
-  if (state.recent) renderMatchCards(dataRows(state.recent), $("results"), "Nenhum resultado recente foi retornado pela API.");
+  if (state.recent) renderResults();
   renderScenarios();
 }
 
@@ -559,6 +595,10 @@ document.querySelectorAll(".site-tab").forEach(button => button.addEventListener
   document.querySelectorAll(".tab-view").forEach(view => view.classList.toggle("active", view.id === button.dataset.view));
   if (button.dataset.view === "news-view") loadNews();
   else clearTimeout(newsRefreshTimer);
+}));
+document.querySelectorAll("[data-results-mode]").forEach(button => button.addEventListener("click", () => {
+  resultsMode = button.dataset.resultsMode === "round" ? "round" : "date";
+  renderResults();
 }));
 document.querySelectorAll("[data-stat-choice]").forEach(button => button.addEventListener("click", () => loadStatistics(button.dataset.statChoice)));
 $("stats-filter-name").addEventListener("input", renderFilteredStatistics);

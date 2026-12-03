@@ -12,6 +12,7 @@ const API_BASE = `https://${RAPIDAPI_HOST}`;
 const TIMEZONE = "America/Sao_Paulo";
 const NEWS_FEED_URL = "https://pox.globo.com/rss/ge/futebol/times/vasco";
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "public");
+const MATCH_PAGE_SIZE = 100;
 
 const cache = new Map();
 const inFlight = new Map();
@@ -257,10 +258,40 @@ function localDate(offsetDays = 0) {
 }
 
 async function loadRecent(force = false) {
-  if (!hasFresh(cache.get("next")) || force) await loadNext(force);
-  const query = seasonQuery({ status: "finished", from: localDate(-30), to: localDate(), limit: "100" });
-  const ttl = inMatchWindow() ? 15 * 60_000 : cacheTtl.recent;
-  return cached("recent", () => providerGet(`/matches${query}`), ttl, { force });
+  // O arquivo de resultados não precisa acompanhar os segundos do ao vivo;
+  // partidas atuais seguem sendo sincronizadas pelo cache curto de /matches/next e /matches/live.
+  return cached("recent", async () => {
+    const queryForPage = page => seasonQuery({ status: "finished", limit: String(MATCH_PAGE_SIZE), page: String(page) });
+    const first = await providerGet(`/matches${queryForPage(1)}`);
+    const rows = dataArray(first);
+    const total = Number(first?.meta?.total);
+    const totalPages = Number.isFinite(total) && total >= 0
+      ? Math.max(1, Math.ceil(total / MATCH_PAGE_SIZE))
+      : null;
+
+    if (totalPages && totalPages > 20) throw new ProviderError(502);
+    for (let page = 2; totalPages ? page <= totalPages : rows.length >= MATCH_PAGE_SIZE; page += 1) {
+      if (page > 20) throw new ProviderError(502);
+      const next = await providerGet(`/matches${queryForPage(page)}`);
+      const nextRows = dataArray(next);
+      rows.push(...nextRows);
+      if (!totalPages && nextRows.length < MATCH_PAGE_SIZE) break;
+    }
+
+    if (totalPages && rows.length < total) throw new ProviderError(502);
+    const unique = new Map();
+    for (const match of rows) {
+      if (match?.status !== "finished" || String(match?.season) !== String(SEASON) || match?.id == null) continue;
+      unique.set(String(match.id), match);
+    }
+    const data = [...unique.values()].sort((a, b) => {
+      const firstKickoff = matchKickoff(a), secondKickoff = matchKickoff(b);
+      if (!Number.isFinite(firstKickoff)) return Number.isFinite(secondKickoff) ? 1 : 0;
+      if (!Number.isFinite(secondKickoff)) return -1;
+      return secondKickoff - firstKickoff;
+    });
+    return { ...first, data, meta: { ...first?.meta, season: SEASON, total: data.length } };
+  }, cacheTtl.recent, { force });
 }
 
 function matchKickoff(match) {
@@ -397,8 +428,7 @@ app.get("/api/matches/next", async (_req, res) => {
 app.get("/api/matches/recent", async (_req, res) => {
   try {
     const result = await loadRecent();
-    const body = { ...result.body, data: dataArray(result.body).sort((a, b) => matchKickoff(b) - matchKickoff(a)) };
-    replyResource(res, { ...result, body });
+    replyResource(res, result);
   } catch (error) { routeError(res, error); }
 });
 

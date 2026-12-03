@@ -24,11 +24,72 @@ export const VASCO_IDOLS = Object.freeze([
   { name: "Juninho Pernambucano", role: "Ídolo histórico reconhecido pelo clube e integrante da geração de grandes conquistas dos anos 1990.", url: "https://vasco.com.br/futebol/vasco-lanca-painel-homenageando-idolos-historicos-do-club/" },
 ]);
 
+const sourceLinks = Object.freeze({
+  ge: { label: "ge", url: "https://ge.globo.com/futebol/times/vasco/especial/2024/01/17/c-titulos-do-vasco-veja-lista-de-conquistas-do-clube.ghtml" },
+  archive: { label: "Arquivo anual de títulos do Vasco", url: "https://crvasco.com.br/index-28/" },
+  netvasco: { label: "NETVASCO · títulos do time principal", url: "https://netvasco.com.br/historia/titulos/" },
+  uol: { label: "UOL · títulos vascaínos", url: "https://www.uol.com.br/esporte/futebol/ultimas-noticias/2020/03/24/qual-e-o-maior-titulo-do-vasco-clube-tem-3-internacionais-e-38-locais.htm" },
+});
+
+const title = (category, competition, years, description, source = "archive", status = "Extinta") => ({
+  category, competition, years, description, source: sourceLinks[source], status,
+});
+
+// Relação do futebol principal masculino. Torneios amistosos e invitacionais foram excluídos.
+export const VASCO_OFFICIAL_TITLES = Object.freeze([
+  title("Internacionais", "Campeonato Sul-Americano de Campeões", [1948], "Competição continental precursora, reconhecida pela CONMEBOL; distinta da atual Libertadores.", "uol"),
+  title("Internacionais", "Copa Libertadores da América", [1998], "Título continental conquistado no ano do centenário.", "ge", "Atual"),
+  title("Internacionais", "Copa Mercosul", [2000], "Competição continental extinta.", "ge"),
+  title("Nacionais", "Campeonato Brasileiro Série A", [1974, 1989, 1997, 2000], "Quatro conquistas nacionais; a edição de 2000 foi disputada como Copa João Havelange.", "ge", "Atual"),
+  title("Nacionais", "Copa do Brasil", [2011], "", "ge", "Atual"),
+  title("Nacionais", "Campeonato Brasileiro Série B", [2009], "", "ge", "Atual"),
+  title("Estaduais", "Campeonato Carioca", [1923, 1924, 1929, 1934, 1936, 1945, 1947, 1949, 1950, 1952, 1956, 1958, 1970, 1974, 1982, 1987, 1988, 1992, 1993, 1994, 1998, 2003, 2015, 2016], "24 títulos estaduais", "ge", "Atual"),
+  title("Estaduais", "Campeonato Estadual da Série B (2ª Divisão)", [1922], "Título do time principal na era amadora; não corresponde à Série B do Campeonato Brasileiro.", "archive"),
+  title("Estaduais", "Taça Guanabara", [1965, 1976, 1977, 1986, 1987, 1990, 1992, 1994, 1998, 2000, 2003, 2016, 2019], "13 conquistas. Torneio estadual que em diferentes períodos integrou o Campeonato Carioca.", "ge", "Atual"),
+  title("Estaduais", "Taça Rio", [1984, 1988, 1992, 1993, 1998, 1999, 2001, 2004, 2010, 2017, 2021], "11 conquistas. Turno estadual, cujo formato e peso variaram ao longo das edições.", "ge", "Atual"),
+  title("Estaduais", "Copa Rio (estadual)", [1992, 1993], "Competição estadual; não confundir com torneios nacionais homônimos.", "archive"),
+  title("Estaduais", "Taça José de Albuquerque", [1972], "Troféu oficial do Campeonato Carioca.", "archive"),
+  title("Estaduais", "Troféu Pedro Novaes", [1973], "Troféu oficial do Campeonato Carioca.", "archive"),
+  title("Estaduais", "Taça Oscar Wright da Silva", [1974], "Troféu oficial do Campeonato Carioca.", "archive"),
+  title("Estaduais", "Taça Danilo Leal Carneiro", [1975], "Troféu oficial do Campeonato Carioca.", "archive"),
+  title("Estaduais", "Taça Manoel do Nascimento Vargas Netto", [1977], "Troféu oficial do Campeonato Carioca.", "archive"),
+  title("Estaduais", "Taça Gustavo de Carvalho", [1980], "Troféu oficial do Campeonato Carioca.", "archive"),
+  title("Estaduais", "Taça Ney Cidade Palmeiro", [1981], "Troféu oficial do Campeonato Carioca.", "archive"),
+  title("Estaduais", "Taça Brigadeiro Jerônimo Bastos", [1988], "Troféu oficial do Campeonato Carioca.", "archive"),
+  title("Regionais", "Taça dos Campeões Estaduais Rio–São Paulo", [1936], "Torneio interestadual entre campeões estaduais.", "uol"),
+  title("Regionais", "Torneio Rio–São Paulo", [1958, 1966, 1999], "Três títulos do torneio interestadual.", "ge", "Extinto"),
+  title("Regionais", "Torneio João Havelange (RJ–SP)", [1993], "Torneio interestadual de primeira equipe, distinto do Brasileiro de 2000.", "netvasco"),
+  title("Outros torneios oficiais", "Torneio Início do Campeonato Carioca", [1926, 1929, 1930, 1931, 1932, 1942, 1944, 1945, 1948, 1958], "Dez conquistas de competição oficial de jogos curtos organizada no âmbito estadual.", "archive"),
+  title("Outros torneios oficiais", "Torneio Municipal do Rio de Janeiro", [1944, 1945, 1946, 1947], "Quatro conquistas de competição oficial entre clubes da cidade.", "archive"),
+  title("Outros torneios oficiais", "Torneio Relâmpago", [1944, 1946], "Duas conquistas de torneio oficial de curta duração.", "archive"),
+]);
+
+export const VASCO_TITLE_CATEGORIES = Object.freeze(["Internacionais", "Nacionais", "Estaduais", "Regionais", "Outros torneios oficiais"]);
+
+export function validateOfficialTitles(titles = VASCO_OFFICIAL_TITLES) {
+  const keys = new Set();
+  for (const item of titles) {
+    if (!VASCO_TITLE_CATEGORIES.includes(item.category) || !item.competition || !item.years?.length || !item.source?.url) return false;
+    for (const year of item.years) {
+      const key = `${item.competition.toLocaleLowerCase("pt-BR")}:${year}`;
+      if (keys.has(key)) return false;
+      keys.add(key);
+    }
+    if (/amistos|invitation|friendship/i.test(item.competition)) return false;
+  }
+  return true;
+}
+
 export function renderVascoHistory() {
   const timeline = [...VASCO_HISTORY].sort((a,b) => a.date.localeCompare(b.date)).map(item => {
     const formattedDate = item.date.length === 4 ? item.date : new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${item.date}T12:00:00Z`));
     return `<article class="history-event"><time datetime="${esc(item.date)}">${esc(formattedDate)}</time><div><span class="history-kind">${esc(item.kind)}</span><h3>${esc(item.title)}</h3><p>${esc(item.text)}</p><a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">Fonte: ${esc(item.source)} ↗</a></div></article>`;
   }).join("");
   const idols = VASCO_IDOLS.map(item => `<article class="history-idol"><h3>${esc(item.name)}</h3><p>${esc(item.role)}</p><a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">Fonte histórica ↗</a></article>`).join("");
-  return `<div class="history-intro"><p class="eyebrow">MEMÓRIA CRUZMALTINA</p><h2>Uma história construída por muitas gerações</h2><p>Marcos selecionados do clube, com referências para consulta. A conquista de 1948 aparece com o nome oficial de sua competição e não é apresentada como a atual Copa Libertadores.</p></div><section class="history-timeline" aria-label="Linha do tempo vascaína">${timeline}</section><section class="history-idols"><header><p class="eyebrow">GRANDES NOMES</p><h2>Ídolos vascaínos</h2></header><div class="history-idol-grid">${idols}</div></section>`;
+  const titleSections = VASCO_TITLE_CATEGORIES.map(category => {
+    const entries = VASCO_OFFICIAL_TITLES.filter(item => item.category === category);
+    const cards = entries.map(item => `<article class="history-title-card"><div class="history-title-heading"><span class="history-kind">${esc(item.status)}</span><span class="history-title-count">${item.years.length} ${item.years.length === 1 ? "título" : "títulos"}</span></div><h3>${esc(item.competition)}</h3><p class="history-title-years">${item.years.join(" · ")}</p>${item.description ? `<p>${esc(item.description)}</p>` : ""}<a href="${esc(item.source.url)}" target="_blank" rel="noopener noreferrer">Fonte: ${esc(item.source.label)} ↗</a></article>`).join("");
+    return `<section class="history-title-category"><header><p class="eyebrow">CATÁLOGO OFICIAL</p><h3>${esc(category)}</h3></header><div class="history-title-grid">${cards}</div></section>`;
+  }).join("");
+  return `<div class="history-intro"><p class="eyebrow">MEMÓRIA CRUZMALTINA</p><h2>Uma história construída por muitas gerações</h2><p>Marcos selecionados do clube, com referências para consulta. A conquista de 1948 aparece com o nome oficial de sua competição e não é apresentada como a atual Copa Libertadores.</p></div><section class="history-title-catalog" aria-label="Títulos oficiais do futebol masculino do time principal"> <header><p class="eyebrow">TIME PRINCIPAL · FUTEBOL MASCULINO</p><h2>Títulos oficiais</h2><p>Catálogo do time principal ao longo de sua história, incluindo títulos da era amadora. Competições amistosas e invitacionais foram excluídas; torneios extintos estão identificados.</p></header>${titleSections}</section><section class="history-timeline" aria-label="Linha do tempo vascaína">${timeline}</section><section class="history-idols"><header><p class="eyebrow">GRANDES NOMES</p><h2>Ídolos vascaínos</h2></header><div class="history-idol-grid">${idols}</div></section>`;
 }

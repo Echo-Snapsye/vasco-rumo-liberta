@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { VASCO_HISTORY, VASCO_IDOLS, renderVascoHistory } from "../public/vasco-history.js";
+import { VASCO_HISTORY, VASCO_IDOLS, VASCO_OFFICIAL_TITLES, VASCO_TITLE_CATEGORIES, validateOfficialTitles, renderVascoHistory } from "../public/vasco-history.js";
 
 test("história tem cronologia ordenada, marcos datados e fontes em todos os eventos", () => {
   const html = renderVascoHistory();
@@ -21,4 +21,22 @@ test("ídolos estão vinculados a referências e links externos são protegidos"
   assert.ok(VASCO_IDOLS.every(item => item.name && item.role && item.url.startsWith("https://")));
   assert.match(html, /Roberto Dinamite/);
   assert.match(html, /rel="noopener noreferrer"/);
+});
+
+test("catálogo de títulos tem categorias, anos únicos e referências verificáveis", () => {
+  assert.equal(validateOfficialTitles(), true);
+  assert.deepEqual(new Set(VASCO_OFFICIAL_TITLES.map(item => item.category)), new Set(VASCO_TITLE_CATEGORIES));
+  assert.ok(VASCO_OFFICIAL_TITLES.every(item => item.years.length > 0 && item.source.url.startsWith("https://")));
+  assert.ok(VASCO_OFFICIAL_TITLES.some(item => item.competition.includes("Série A") && item.years.length === 4));
+  assert.ok(VASCO_OFFICIAL_TITLES.some(item => item.competition.includes("Campeonato Carioca") && item.years.length === 24));
+  const html = renderVascoHistory();
+  for (const category of VASCO_TITLE_CATEGORIES) assert.ok(html.includes(category));
+  assert.match(html, /Competições amistosas e invitacionais foram excluídas/i);
+  assert.match(html, /Títulos oficiais/);
+});
+
+test("validador rejeita a mesma conquista repetida e competições amistosas", () => {
+  const base = { category: VASCO_TITLE_CATEGORIES[0], competition: "Copa", years: [2000], source: { url: "https://example.org" } };
+  assert.equal(validateOfficialTitles([base, { ...base }]), false);
+  assert.equal(validateOfficialTitles([{ ...base, competition: "Torneio amistoso" }]), false);
 });
