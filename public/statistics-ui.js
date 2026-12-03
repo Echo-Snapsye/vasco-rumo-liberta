@@ -132,17 +132,27 @@ export function collectComparablePlayers(cacheEntries) {
   for (const entry of cacheEntries || []) {
     if (String(entry?.payload?.meta?.season) !== "2026") continue;
     for (const row of entry.payload.data || []) {
-      const source = row?.player;
-      if (!source?.id || !row?.stats || typeof row.stats !== "object") continue;
+      const source = row?.player || (row?.id != null ? row : null);
+      if (!source?.id) continue;
       const id = String(source.id);
       const current = players.get(id) || { id, name: source.name || "Jogador", photoUrl: source.photoUrl, team: row.team || {}, stats: {}, season: "2026" };
-      current.stats = { ...current.stats, ...row.stats };
+      current.name = source.name || current.name;
+      current.position = source.detailedPosition || source.position || current.position || "";
+      current.shirtNumber = source.shirtNumber ?? current.shirtNumber;
+      current.age = source.age ?? current.age;
+      current.nationality = source.nationality?.name || source.nationality || current.nationality || "";
+      if (row?.stats && typeof row.stats === "object") {
+        for (const [field, value] of Object.entries(row.stats)) {
+          if (value != null && value !== "") current.stats[field] = value;
+          else if (!Object.hasOwn(current.stats, field)) current.stats[field] = null;
+        }
+      }
       if (!current.photoUrl && source.photoUrl) current.photoUrl = source.photoUrl;
       if (!current.team?.name && row.team?.name) current.team = row.team;
       players.set(id, current);
     }
   }
-  return [...players.values()].sort((a,b) => a.name.localeCompare(b.name, "pt-BR"));
+  return [...players.values()].filter(player => Object.values(player.stats).some(value => value != null && value !== "" && Number.isFinite(Number(value)))).sort((a,b) => a.name.localeCompare(b.name, "pt-BR"));
 }
 
 export function filterPlayerRows(rows, { name = "", team = "", position = "", squad = false } = {}) {
@@ -169,5 +179,5 @@ export function renderComparison(players, firstId, secondId) {
   if (!a || !b || a.id === b.id || a.season !== b.season || a.season !== "2026") return '<p class="stats-empty-inline">Escolha dois jogadores distintos com dados da temporada 2026.</p>';
   const rows = COMPARISON_METRICS.filter(([field]) => Number.isFinite(Number(a.stats[field])) && a.stats[field] != null && Number.isFinite(Number(b.stats[field])) && b.stats[field] != null);
   if (!rows.length) return '<p class="stats-empty-inline">Não há estatísticas comparáveis disponíveis para os dois jogadores.</p>';
-  return `<div class="compare-head"><div>${photoMarkup(a.photoUrl,a.name,"compare-photo")}<strong>${esc(a.name)}</strong><span>${esc(a.team?.name || "")}</span></div><div>${photoMarkup(b.photoUrl,b.name,"compare-photo")}<strong>${esc(b.name)}</strong><span>${esc(b.team?.name || "")}</span></div></div><div class="compare-metrics">${rows.map(([field,label]) => { const av=Number(a.stats[field]), bv=Number(b.stats[field]), max=Math.max(Math.abs(av),Math.abs(bv),1); const delta=av-bv; const diff=delta===0 ? "Empate" : `${delta>0?"+":""}${display(delta)} para ${delta>0?esc(a.name):esc(b.name)}`; return `<article class="compare-metric"><header><span>${esc(label)}</span><strong>${esc(display(av))} <i>×</i> ${esc(display(bv))}</strong></header><div class="compare-bars"><span><i style="width:${Math.max(2,Math.abs(av)/max*100)}%"></i></span><span><i style="width:${Math.max(2,Math.abs(bv)/max*100)}%"></i></span></div><small>${diff}</small></article>`; }).join("")}</div>`;
+  return `<div class="compare-head"><div>${photoMarkup(a.photoUrl,a.name,"compare-photo")}<strong>${esc(a.name)}</strong><span>${esc(a.team?.name || "Clube não informado")}</span><span>${esc(a.position || "Posição não informada")}</span></div><div>${photoMarkup(b.photoUrl,b.name,"compare-photo")}<strong>${esc(b.name)}</strong><span>${esc(b.team?.name || "Clube não informado")}</span><span>${esc(b.position || "Posição não informada")}</span></div></div><div class="compare-metrics">${rows.map(([field,label]) => { const av=Number(a.stats[field]), bv=Number(b.stats[field]), max=Math.max(Math.abs(av),Math.abs(bv),1); const delta=av-bv; const diff=delta===0 ? "Empate" : `${delta>0?"+":""}${display(delta)} para ${delta>0?esc(a.name):esc(b.name)}`; return `<article class="compare-metric"><header><span>${esc(label)}</span><strong>${esc(display(av))} <i>×</i> ${esc(display(bv))}</strong></header><div class="compare-bars"><span><i style="width:${Math.max(2,Math.abs(av)/max*100)}%"></i></span><span><i style="width:${Math.max(2,Math.abs(bv)/max*100)}%"></i></span></div><small>${diff}</small></article>`; }).join("")}</div>`;
 }

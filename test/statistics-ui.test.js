@@ -87,12 +87,13 @@ test("comparador usa somente dados carregados da temporada 2026 e compara campos
   const entries = [{ payload: { meta: { season: "2026" }, data: [
     { player: { id: 1, name: "Um" }, team: { name: "A" }, stats: { goals: 8, assists: 2, expectedGoals: null } },
     { player: { id: 2, name: "Dois" }, team: { name: "B" }, stats: { goals: 5, assists: 2 } },
-  ] } }, { payload: { meta: { season: "2025" }, data: [{ player: { id: 3, name: "Antigo" }, stats: { goals: 99 } }] } }];
+  ] } }, { payload: { meta: { season: "2026" }, data: [{ id: 1, name: "Um", detailedPosition: "ST", age: 22, shirtNumber: 9, nationality: { name: "Brasil" }, team: { name: "A" } }] } }, { payload: { meta: { season: "2025" }, data: [{ player: { id: 3, name: "Antigo" }, stats: { goals: 99 } }] } }];
   const players = collectComparablePlayers(entries);
   assert.equal(players.length, 2);
   assert.match(renderComparator(players), /compare-player-a/);
   const html = renderComparison(players, 1, 2);
   assert.match(html, /3 para Um/);
+  assert.match(html, /ST/);
   assert.match(html, /Assistências/);
   assert.doesNotMatch(html, /xG/);
   assert.match(renderComparison(players, 1, 1), /Escolha dois jogadores/);
