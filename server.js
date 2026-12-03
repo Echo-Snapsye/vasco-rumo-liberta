@@ -50,7 +50,8 @@ const PLAYER_STAT_ENDPOINTS = Object.freeze({
 });
 let rateLimitedUntil = 0;
 let rateLimitBackoff = 60_000;
-let lastManualRefresh = 0;
+let lastManualRefresh = null;
+const MANUAL_REFRESH_COOLDOWN = 15 * 60_000;
 
 class ProviderError extends Error {
   constructor(status, retryAfterMs = 0) {
@@ -633,8 +634,11 @@ app.get("/api/scenarios", async (_req, res) => {
 
 app.post("/api/refresh", async (_req, res) => {
   const now = Date.now();
-  if (now - lastManualRefresh < 60_000) {
-    res.status(429).json({ error: "A atualização manual foi limitada para proteger a cota da API. Aguarde um minuto." });
+  if (lastManualRefresh !== null && now - lastManualRefresh < MANUAL_REFRESH_COOLDOWN) {
+    const retryAfterMs = MANUAL_REFRESH_COOLDOWN - (now - lastManualRefresh);
+    const retryAfterSeconds = Math.ceil(retryAfterMs / 1000);
+    res.set("Retry-After", String(retryAfterSeconds));
+    res.status(429).json({ error: "Você já solicitou uma atualização manual recentemente. Aguarde até completar 15 minutos; as atualizações automáticas continuam funcionando normalmente.", retryAfterSeconds });
     return;
   }
   lastManualRefresh = now;
