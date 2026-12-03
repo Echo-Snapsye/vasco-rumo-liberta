@@ -1,10 +1,16 @@
 import { buildScenarioPage } from "/scenario-engine.js";
 import { buildZoneLegend, getFormResults, getZoneInfo } from "/standings-ui.js?v=zone-form-fix-1";
 import { formatMatchClock, matchClockId, normalizeMatchStatus, syncMatchClock } from "/match-clock.js?v=match-clock-1";
+import { renderLineupDetails } from "/lineup-ui.js?v=lineups-1";
 
 const $ = id => document.getElementById(id);
 const state = { season: "2026", teams: [], standings: null, next: null, recent: null, scenarios: null, scenarioPage: 1, apiConnected: false };
 const matchClocks = new Map();
+const lineupDetails = new Map();
+const lineupLoads = new Map();
+const lineupErrors = new Map();
+const lineupRetryAt = new Map();
+const openLineups = new Set();
 let autoRefreshTimer = null;
 const esc = value => String(value ?? "").replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
 
@@ -82,13 +88,54 @@ function renderMatchCards(matches, target, emptyText) {
     const clockMarkup = statusKey === "live" || statusKey === "halftime"
       ? `<span class="match-clock${clock.baseSeconds == null ? " unavailable" : ""}" data-match-clock-id="${esc(clockId)}" title="${clock.baseSeconds == null ? "A API não informou o minuto da partida" : "Tempo sincronizado pelo minuto oficial da API"}">${esc(formatMatchClock(clock, now))}</span>`
       : "";
+    const matchId = String(match.id ?? "");
+    const isOpen = openLineups.has(matchId);
+    const lineupMarkup = isOpen
+      ? `<section class="lineup-drawer" id="lineup-${esc(matchId)}" aria-live="polite">${lineupLoads.has(matchId) ? '<div class="lineup-message">Carregando escalações…</div>' : lineupErrors.has(matchId) ? `<div class="lineup-message error">${esc(lineupErrors.get(matchId))}<button class="lineup-retry" type="button" data-lineup-retry="${esc(matchId)}">Tentar novamente</button></div>` : renderLineupDetails(lineupDetails.get(matchId), match)}</section>`
+      : "";
     return `<article class="match">
       <div class="match-top"><span>${esc(round)} · ${esc(date)}</span><span class="match-status">${statusMarkup}${clockMarkup}</span></div>
       <div class="teams">${renderTeam(match.homeTeam)}<span class="score">${esc(matchScore(match))}</span>${renderTeam(match.awayTeam, true)}</div>
       <div class="match-state">${esc(match.venue || "Brasileirão Série A")}</div>
+      <button class="lineup-toggle" type="button" data-lineup-toggle="${esc(matchId)}" aria-expanded="${isOpen}" aria-controls="lineup-${esc(matchId)}">${isOpen ? "Ocultar escalação" : "Ver escalação"}</button>
+      ${lineupMarkup}
     </article>`;
   }).join("");
+  target.querySelectorAll("[data-lineup-toggle]").forEach(button => button.addEventListener("click", () => {
+    const id = button.dataset.lineupToggle;
+    if (openLineups.has(id)) {
+      openLineups.delete(id);
+      renderAll();
+      return;
+    }
+    openLineups.add(id);
+    renderAll();
+    if (!lineupDetails.has(id) && !lineupLoads.has(id) && !lineupErrors.has(id)) loadLineup(id);
+  }));
+  target.querySelectorAll("[data-lineup-retry]").forEach(button => button.addEventListener("click", () => loadLineup(button.dataset.lineupRetry, true)));
   tickMatchClocks();
+}
+
+async function loadLineup(id, force = false) {
+  if (!id || lineupLoads.has(id)) return lineupLoads.get(id);
+  if (!force && lineupRetryAt.has(id) && lineupRetryAt.get(id) > Date.now()) return;
+  lineupErrors.delete(id);
+  const pending = (async () => {
+    try {
+      const details = await request(`/api/matches/${encodeURIComponent(id)}/lineup`);
+      lineupDetails.set(id, details);
+      lineupRetryAt.delete(id);
+    } catch (error) {
+      lineupErrors.set(id, error.message || "Não foi possível carregar a escalação.");
+      lineupRetryAt.set(id, Date.now() + 60_000);
+    } finally {
+      lineupLoads.delete(id);
+      renderAll();
+    }
+  })();
+  lineupLoads.set(id, pending);
+  renderAll();
+  return pending;
 }
 
 function tickMatchClocks() {

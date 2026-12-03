@@ -18,6 +18,7 @@ const cacheTtl = {
   teams: 24 * 60 * 60_000,
   next: 6 * 60 * 60_000,
   recent: 12 * 60 * 60_000,
+  lineup: 10 * 60_000,
   // This single feed covers every live fixture; ten minutes limits monthly use.
   live: 10 * 60_000,
 };
@@ -268,6 +269,30 @@ app.get("/api/matches/recent", async (_req, res) => {
     const body = { ...result.body, data: dataArray(result.body).sort((a, b) => matchKickoff(b) - matchKickoff(a)) };
     replyResource(res, { ...result, body });
   } catch (error) { routeError(res, error); }
+});
+
+app.get("/api/matches/:id/lineup", async (req, res) => {
+  const id = String(req.params.id || "");
+  if (!/^\d{1,15}$/.test(id)) {
+    res.status(400).json({ error: "Identificador de partida inválido." });
+    return;
+  }
+  try {
+    const result = await cached(`lineup:${id}`, () => providerGet(`/matches/${encodeURIComponent(id)}`), body => {
+      const status = body?.data?.status;
+      if (status === "finished" || status === "cancelled") return 24 * 60 * 60_000;
+      if (status === "live" || status === "halftime") return 2 * 60_000;
+      return cacheTtl.lineup;
+    });
+    replyResource(res, result);
+  } catch (error) {
+    if (error?.status === 404) {
+      res.set("Cache-Control", "no-store");
+      res.status(404).json({ error: "Os detalhes desta partida ainda não estão disponíveis na API." });
+      return;
+    }
+    routeError(res, error);
+  }
 });
 
 app.get("/api/scenarios", async (_req, res) => {

@@ -38,10 +38,13 @@ O servidor usa os endpoints do host RapidAPI do Brasileirão:
 - `GET /matches/next?season=2026`
 - `GET /matches/live?season=2026` (somente perto do horário dos jogos)
 - `GET /matches?season=2026&status=finished&from=...&to=...&limit=100`
+- `GET /matches/{id}` — detalhes de uma partida, consultados somente quando alguém pede a escalação.
 
 As respostas são `{ "data": [...], "meta": {...} }`. A classificação fornece pontos, vitórias, gols e saldo; jogos fornecem `homeTeam`, `awayTeam`, `score`, `status`, `kickoff` e `round`. A integração foi conferida com respostas HTTP 200 para classificação, clubes, próximos jogos e resultados.
 
 O cache fica no servidor, compartilha consultas simultâneas e limita atualizações manuais. A classificação e os próximos jogos têm cache de até seis horas; resultados, doze horas; times, 24 horas. A consulta ao endpoint ao vivo só ocorre perto do horário de partidas e passa pelo mesmo controle de cache. Se a RapidAPI responder 429, o servidor aplica espera crescente e mostra uma mensagem segura. Quando existir dado anterior, ele continua disponível como cópia em cache.
+
+Os detalhes de escalação usam cache individual por partida: 10 minutos para jogos ainda não iniciados, 2 minutos durante partidas ao vivo ou no intervalo e 24 horas para jogos encerrados/cancelados. Consultas simultâneas para o mesmo jogo compartilham uma única chamada. A interface só solicita esses detalhes quando o botão **Ver escalação** é acionado e mantém os dados carregados ao fechar e reabrir a área. A API entrega formação, titulares, banco, posição e número; o endpoint não informa técnico nem confirmação oficial, então o site não os inventa.
 
 ## Matriz de cenários
 
@@ -55,7 +58,8 @@ Os resultados futuros não têm placares conhecidos. Por isso, o cálculo não i
 - `GET /api/status` — temporada, provedor e presença da variável de chave (sem revelar seu valor).
 - `GET /api/standings`, `GET /api/teams`.
 - `GET /api/matches/next`, `GET /api/matches/recent`.
+- `GET /api/matches/{id}/lineup` — busca sob demanda os detalhes em `GET /matches/{id}`.
 - `GET /api/scenarios` — dados-base para a matriz local.
 - `POST /api/refresh` — atualiza tabela, agenda e resultados, com limite de uma atualização manual por minuto.
 
-Rode `npm test` para validar a lógica de cenários.
+Rode `npm test` para validar cenários, relógio, rota/cache e renderização de escalações.
