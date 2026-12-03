@@ -42,11 +42,13 @@ function rankCard(item, index, definition) {
   const crest = item?.team?.crestUrl && /^https:\/\//i.test(item.team.crestUrl)
     ? `<img class="stat-team-crest" src="${esc(item.team.crestUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
     : "";
-  return `<article class="ranking-card${rank <= 3 ? ` podium podium-${rank}` : ""}"><span class="ranking-position">${rank}</span>${photoMarkup(item?.player?.photoUrl, name)}<div class="ranking-player"><strong>${esc(name)}</strong><span>${crest}${esc(teamName)}</span>${secondary ? `<small>${secondary}</small>` : ""}</div><div class="ranking-value"><strong>${esc(statValue(item, definition))}</strong><span>${esc(definition.metric)}</span></div></article>`;
+  const playerId = item?.player?.id;
+  const playerName = /^\d{1,15}$/.test(String(playerId ?? "")) ? `<a class="player-profile-link" href="/jogadores/${esc(playerId)}">${esc(name)}</a>` : esc(name);
+  return `<article class="ranking-card${rank <= 3 ? ` podium podium-${rank}` : ""}"><span class="ranking-position">${rank}</span>${photoMarkup(item?.player?.photoUrl, name)}<div class="ranking-player"><strong>${playerName}</strong><span>${crest}${esc(teamName)}</span>${secondary ? `<small>${secondary}</small>` : ""}</div><div class="ranking-value"><strong>${esc(statValue(item, definition))}</strong><span>${esc(definition.metric)}</span></div></article>`;
 }
 
-export function renderRanking(payload, definition) {
-  const rows = Array.isArray(payload?.data) ? payload.data : [];
+export function renderRanking(payload, definition, filteredRows = null) {
+  const rows = Array.isArray(filteredRows) ? filteredRows : Array.isArray(payload?.data) ? payload.data : [];
   if (!rows.length) return `<div class="stats-empty">${esc(payload?.error || "A API não retornou dados para este ranking na temporada 2026.")}</div>`;
   return `<div class="ranking-list">${rows.map((item, index) => rankCard(item, index, definition)).join("")}</div>`;
 }
@@ -69,11 +71,13 @@ function squadCard(player) {
   const nationality = player?.nationality?.name || "Nacionalidade não informada";
   const rawPosition = player?.detailedPosition || player?.position;
   const position = POSITION_LABELS[String(rawPosition || "").toUpperCase()] || POSITION_GROUPS.find(group => group.key === rawPosition)?.label || "Posição não informada";
-  return `<article class="squad-player-card">${photoMarkup(player?.photoUrl, name, "squad-player-photo")}<div class="squad-player-info"><h4>${esc(name)}</h4><p><span class="squad-shirt">${esc(shirt)}</span><span>${esc(position)}</span></p><small>${esc(age)} · ${esc(nationality)}</small></div></article>`;
+  const playerId = player?.id;
+  const playerName = /^\d{1,15}$/.test(String(playerId ?? "")) ? `<a class="player-profile-link" href="/jogadores/${esc(playerId)}">${esc(name)}</a>` : esc(name);
+  return `<article class="squad-player-card">${photoMarkup(player?.photoUrl, name, "squad-player-photo")}<div class="squad-player-info"><h4>${playerName}</h4><p><span class="squad-shirt">${esc(shirt)}</span><span>${esc(position)}</span></p><small>${esc(age)} · ${esc(nationality)}</small></div></article>`;
 }
 
-export function renderSquad(payload) {
-  const players = Array.isArray(payload?.data) ? payload.data : [];
+export function renderSquad(payload, filteredPlayers = null) {
+  const players = Array.isArray(filteredPlayers) ? filteredPlayers : Array.isArray(payload?.data) ? payload.data : [];
   if (!players.length) return `<div class="stats-empty">${esc(payload?.error || "A API não retornou o elenco do Vasco para a temporada 2026.")}</div>`;
   const groups = POSITION_GROUPS.map(group => {
     const members = players.filter(player => playerPosition(player) === group.key);
@@ -84,4 +88,86 @@ export function renderSquad(payload) {
     ? `<section class="squad-group"><header><h3>Posição não informada</h3><span>${unclassified.length}</span></header><div class="squad-grid">${unclassified.map(squadCard).join("")}</div></section>`
     : "";
   return `${groups}${unknownGroup}`;
+}
+
+const PROFILE_METRICS = [
+  ["appearances", "Jogos"], ["starts", "Titularidades"], ["minutes", "Minutos"], ["goals", "Gols"], ["assists", "Assistências"],
+  ["expectedGoals", "xG"], ["expectedAssists", "xA"], ["shots", "Finalizações"], ["shotsOnTarget", "Finalizações no alvo"],
+  ["keyPasses", "Passes decisivos"], ["bigChancesCreated", "Grandes chances criadas"], ["passesCompleted", "Passes completos"],
+  ["passesAttempted", "Passes tentados"], ["tacklesWon", "Desarmes ganhos"], ["interceptions", "Interceptações"], ["saves", "Defesas"],
+  ["yellowCards", "Cartões amarelos"], ["redCards", "Cartões vermelhos"], ["cardPoints", "Pontos disciplinares"], ["avgRating", "Nota média"],
+];
+
+function display(value) {
+  if (value == null || value === "" || !Number.isFinite(Number(value))) return "Não informado";
+  return new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(Number(value));
+}
+
+export function renderPlayerProfile(payload) {
+  const responseData = payload?.data || payload;
+  const player = responseData?.player || responseData || payload?.player || payload;
+  if (!player || typeof player !== "object" || !player.name) {
+    return '<div class="player-profile-error"><h2>Perfil indisponível</h2><p>Não foi possível encontrar os dados deste jogador na API.</p><a class="news-back-link" href="/#statistics-view">Voltar para Estatísticas</a></div>';
+  }
+  const team = player.team || responseData?.team || payload?.team || {};
+  const stats = player.stats || responseData?.stats || payload?.stats || {};
+  const rawPosition = player.detailedPosition || player.position;
+  const position = POSITION_LABELS[String(rawPosition || "").toUpperCase()] || (typeof rawPosition === "string" ? rawPosition : "Não informada");
+  const number = Number(player.shirtNumber);
+  const shirt = Number.isInteger(number) && number > 0 ? String(number) : "Não informado";
+  const photo = player.photoUrl || player.imageUrl;
+  const metrics = PROFILE_METRICS.filter(([field]) => stats[field] != null && stats[field] !== "");
+  return `<article class="player-profile-card"><a class="news-back-link" href="/#statistics-view">← Voltar para Estatísticas</a><header class="player-profile-head">${photoMarkup(photo, player.name, "player-profile-photo")}<div><p class="eyebrow">TEMPORADA ${esc(payload?.meta?.season || "2026")}</p><h2>${esc(player.name)}</h2><p>${esc(team.name || team.shortName || "Clube não informado")} · ${esc(position)}</p></div></header><dl class="player-profile-facts"><div><dt>Camisa</dt><dd>${esc(shirt)}</dd></div><div><dt>Idade</dt><dd>${esc(player.age > 0 ? `${player.age} anos` : "Não informada")}</dd></div><div><dt>Nacionalidade</dt><dd>${esc(player.nationality?.name || player.nationality || "Não informada")}</dd></div><div><dt>Posição</dt><dd>${esc(position)}</dd></div></dl><section class="player-profile-stats"><h3>Estatísticas da temporada</h3>${metrics.length ? `<div class="player-metric-grid">${metrics.map(([field,label]) => `<article><span>${esc(label)}</span><strong>${esc(display(stats[field]))}</strong></article>`).join("")}</div>` : '<p class="stats-empty-inline">A API não forneceu estatísticas para este jogador nesta temporada.</p>'}</section></article>`;
+}
+
+export const COMPARISON_METRICS = Object.freeze([
+  ["appearances", "Jogos"], ["minutes", "Minutos"], ["goals", "Gols"], ["assists", "Assistências"], ["expectedGoals", "xG"],
+  ["expectedAssists", "xA"], ["shots", "Finalizações"], ["shotsOnTarget", "No alvo"], ["keyPasses", "Passes decisivos"],
+  ["bigChancesCreated", "Grandes chances criadas"], ["passesCompleted", "Passes completos"], ["tacklesWon", "Desarmes"],
+  ["interceptions", "Interceptações"], ["saves", "Defesas"], ["yellowCards", "Amarelos"], ["redCards", "Vermelhos"],
+]);
+
+export function collectComparablePlayers(cacheEntries) {
+  const players = new Map();
+  for (const entry of cacheEntries || []) {
+    if (String(entry?.payload?.meta?.season) !== "2026") continue;
+    for (const row of entry.payload.data || []) {
+      const source = row?.player;
+      if (!source?.id || !row?.stats || typeof row.stats !== "object") continue;
+      const id = String(source.id);
+      const current = players.get(id) || { id, name: source.name || "Jogador", photoUrl: source.photoUrl, team: row.team || {}, stats: {}, season: "2026" };
+      current.stats = { ...current.stats, ...row.stats };
+      if (!current.photoUrl && source.photoUrl) current.photoUrl = source.photoUrl;
+      if (!current.team?.name && row.team?.name) current.team = row.team;
+      players.set(id, current);
+    }
+  }
+  return [...players.values()].sort((a,b) => a.name.localeCompare(b.name, "pt-BR"));
+}
+
+export function filterPlayerRows(rows, { name = "", team = "", position = "", squad = false } = {}) {
+  const normalizedName = String(name).trim().toLocaleLowerCase("pt-BR");
+  return (rows || []).filter(row => {
+    const player = squad ? row : row?.player || {};
+    const club = squad ? (row?.team?.name || row?.team?.shortName || "") : (row?.team?.name || row?.team?.shortName || "");
+    const playerPosition = player?.detailedPosition || player?.position || "";
+    return (!normalizedName || String(player?.name || "").toLocaleLowerCase("pt-BR").includes(normalizedName))
+      && (!team || club === team)
+      && (!position || playerPosition === position);
+  });
+}
+
+export function renderComparator(players) {
+  if (!players?.length) return '<div class="stats-empty">Carregue um ranking para disponibilizar jogadores no comparador. Ele reutiliza apenas dados já carregados.</div>';
+  const options = players.map(player => `<option value="${esc(player.id)}">${esc(player.name)} · ${esc(player.team?.shortName || player.team?.name || "Clube não informado")}</option>`).join("");
+  return `<div class="compare-controls"><label>Jogador A<select id="compare-player-a">${options}</select></label><label>Jogador B<select id="compare-player-b">${options}</select></label><button id="compare-submit" class="stats-retry" type="button">Comparar</button></div><div id="comparison-output" class="comparison-output"><p class="stats-empty-inline">Selecione dois jogadores diferentes e clique em Comparar.</p></div>`;
+}
+
+export function renderComparison(players, firstId, secondId) {
+  const a = players.find(player => String(player.id) === String(firstId));
+  const b = players.find(player => String(player.id) === String(secondId));
+  if (!a || !b || a.id === b.id || a.season !== b.season || a.season !== "2026") return '<p class="stats-empty-inline">Escolha dois jogadores distintos com dados da temporada 2026.</p>';
+  const rows = COMPARISON_METRICS.filter(([field]) => Number.isFinite(Number(a.stats[field])) && a.stats[field] != null && Number.isFinite(Number(b.stats[field])) && b.stats[field] != null);
+  if (!rows.length) return '<p class="stats-empty-inline">Não há estatísticas comparáveis disponíveis para os dois jogadores.</p>';
+  return `<div class="compare-head"><div>${photoMarkup(a.photoUrl,a.name,"compare-photo")}<strong>${esc(a.name)}</strong><span>${esc(a.team?.name || "")}</span></div><div>${photoMarkup(b.photoUrl,b.name,"compare-photo")}<strong>${esc(b.name)}</strong><span>${esc(b.team?.name || "")}</span></div></div><div class="compare-metrics">${rows.map(([field,label]) => { const av=Number(a.stats[field]), bv=Number(b.stats[field]), max=Math.max(Math.abs(av),Math.abs(bv),1); const delta=av-bv; const diff=delta===0 ? "Empate" : `${delta>0?"+":""}${display(delta)} para ${delta>0?esc(a.name):esc(b.name)}`; return `<article class="compare-metric"><header><span>${esc(label)}</span><strong>${esc(display(av))} <i>×</i> ${esc(display(bv))}</strong></header><div class="compare-bars"><span><i style="width:${Math.max(2,Math.abs(av)/max*100)}%"></i></span><span><i style="width:${Math.max(2,Math.abs(bv)/max*100)}%"></i></span></div><small>${diff}</small></article>`; }).join("")}</div>`;
 }

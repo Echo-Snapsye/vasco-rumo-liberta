@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PLAYER_RANKINGS, renderRanking, renderSquad } from "../public/statistics-ui.js";
+import { PLAYER_RANKINGS, renderRanking, renderSquad, renderPlayerProfile, collectComparablePlayers, renderComparator, renderComparison, filterPlayerRows } from "../public/statistics-ui.js";
 
 const rankingDefinition = PLAYER_RANKINGS.find(item => item.key === "scorers");
 
@@ -52,4 +52,48 @@ test("elenco é agrupado pelas quatro posições e preserva campos ausentes sem 
 test("resposta sem elenco ou ranking mostra estado vazio", () => {
   assert.match(renderSquad({ data: [] }), /A API não retornou/);
   assert.match(renderRanking({ data: [] }, rankingDefinition), /A API não retornou/);
+});
+
+test("rankings e elenco abrem URL própria de perfil apenas com ID disponível", () => {
+  const ranking = renderRanking({ data: [{ rank: 1, player: { id: 9021, name: "Atacante" }, team: { name: "Vasco" }, value: 3 }] }, rankingDefinition);
+  const squad = renderSquad({ data: [{ id: 9022, name: "Goleiro", position: "goalkeeper", detailedPosition: "GK" }] });
+  assert.match(ranking, /href="\/jogadores\/9021"/);
+  assert.match(squad, /href="\/jogadores\/9022"/);
+  assert.doesNotMatch(renderRanking({ data: [{ player: { name: "Sem ID" }, team: {}, value: 1 }] }, rankingDefinition), /href="\/jogadores/);
+});
+
+test("perfil mostra somente campos e métricas fornecidos pela API", () => {
+  const html = renderPlayerProfile({ meta: { season: "2026" }, data: { id: 17, name: "Atacante", team: { name: "Vasco" }, position: "forward", detailedPosition: "ST", shirtNumber: 9, age: 24, nationality: { name: "Brasil" }, stats: { goals: 8, expectedGoals: 6.3, assists: null } } });
+  assert.match(html, /Atacante/);
+  assert.match(html, /Vasco/);
+  assert.match(html, /Centroavante/);
+  assert.match(html, /Brasil/);
+  assert.match(html, /xG/);
+  assert.doesNotMatch(html, /Assistências/);
+  assert.match(renderPlayerProfile({ data: null }), /Perfil indisponível/);
+});
+
+test("filtros combinam nome, clube e posição sem modificar nem completar os dados", () => {
+  const rows = [
+    { player: { name: "Álvaro", position: "ST" }, team: { name: "Vasco" } },
+    { player: { name: "Bruno", position: "GK" }, team: { name: "Vasco" } },
+    { player: { name: "Carlos", position: "ST" }, team: { name: "Flamengo" } },
+  ];
+  assert.deepEqual(filterPlayerRows(rows, { name: "álv", team: "Vasco", position: "ST" }), [rows[0]]);
+  assert.deepEqual(filterPlayerRows(rows, { team: "Vasco" }), [rows[0], rows[1]]);
+});
+
+test("comparador usa somente dados carregados da temporada 2026 e compara campos comuns", () => {
+  const entries = [{ payload: { meta: { season: "2026" }, data: [
+    { player: { id: 1, name: "Um" }, team: { name: "A" }, stats: { goals: 8, assists: 2, expectedGoals: null } },
+    { player: { id: 2, name: "Dois" }, team: { name: "B" }, stats: { goals: 5, assists: 2 } },
+  ] } }, { payload: { meta: { season: "2025" }, data: [{ player: { id: 3, name: "Antigo" }, stats: { goals: 99 } }] } }];
+  const players = collectComparablePlayers(entries);
+  assert.equal(players.length, 2);
+  assert.match(renderComparator(players), /compare-player-a/);
+  const html = renderComparison(players, 1, 2);
+  assert.match(html, /3 para Um/);
+  assert.match(html, /Assistências/);
+  assert.doesNotMatch(html, /xG/);
+  assert.match(renderComparison(players, 1, 1), /Escolha dois jogadores/);
 });

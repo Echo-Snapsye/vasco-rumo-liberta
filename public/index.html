@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=statistics-1">
+  <link rel="stylesheet" href="/style.css?v=player-history-1">
 </head>
 <body>
   <div class="topline" aria-hidden="true"></div>
@@ -40,6 +40,7 @@
       <button class="site-tab" type="button" data-view="scenarios-view">Cenários</button>
       <button class="site-tab" type="button" data-view="news-view">Notícias</button>
       <button class="site-tab" type="button" data-view="statistics-view">Estatísticas</button>
+      <button class="site-tab" type="button" data-view="history-view">História do Vasco</button>
     </nav>
 
     <section id="home" class="tab-view active">
@@ -133,10 +134,29 @@
           <button class="statistics-choice" type="button" data-stat-choice="saves">Defesas</button>
           <button class="statistics-choice" type="button" data-stat-choice="cards">Cartões</button>
           <button class="statistics-choice squad-choice" type="button" data-stat-choice="squad">Elenco do Vasco</button>
+          <button class="statistics-choice compare-choice" type="button" data-stat-choice="compare">Comparador</button>
+        </div>
+        <div id="statistics-filters" class="statistics-filters" hidden>
+          <label>Buscar jogador<input id="stats-filter-name" type="search" placeholder="Nome do atleta"></label>
+          <label>Clube<select id="stats-filter-team"><option value="">Todos os clubes</option></select></label>
+          <label>Posição<select id="stats-filter-position"><option value="">Todas as posições</option></select></label>
+          <button id="stats-filter-clear" class="stats-retry" type="button">Limpar filtros</button>
+          <p id="stats-filter-note" class="stats-filter-note" aria-live="polite"></p>
         </div>
         <p id="statistics-notice" class="statistics-notice" role="status" aria-live="polite">Escolha um ranking ou abra o elenco para carregar os dados.</p>
         <div id="statistics-content" aria-live="polite"><div class="stats-empty">Selecione uma opção acima.</div></div>
       </section>
+    </section>
+
+    <section id="history-view" class="tab-view">
+      <section class="panel vasco-history-page">
+        <div class="section-head"><div><p class="eyebrow">MEMÓRIA CRUZMALTINA</p><h2>História do Vasco</h2></div><span class="live-label">FONTES HISTÓRICAS</span></div>
+        <div id="history-content"></div>
+      </section>
+    </section>
+
+    <section id="player-profile-view" class="player-profile-view" hidden aria-live="polite">
+      <div id="player-profile-content" class="player-profile-content"><div class="stats-loading"><span class="stats-spinner"></span> Carregando perfil…</div></div>
     </section>
 
     <section id="news-article-view" class="news-article-view" hidden aria-live="polite">
@@ -147,6 +167,6 @@
     <footer><span>Feito por torcedor, para torcedor.</span><span>Este projeto não é oficial do Vasco nem da CBF.</span></footer>
     <div class="signature" aria-label="Assinatura by ecko"><span>by</span> <strong>ecko</strong></div>
   </main>
-  <script type="module" src="/script.js?v=statistics-1"></script>
+  <script type="module" src="/script.js?v=player-history-1"></script>
 </body>
 </html>

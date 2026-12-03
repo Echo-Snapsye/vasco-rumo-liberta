@@ -62,6 +62,14 @@ A aba **Estatísticas** usa a temporada 2026 e busca somente a seleção que o u
 
 O uso máximo da área, se todos os nove rankings e o elenco forem abertos após cada expiração diária, é de 10 chamadas por dia (aproximadamente 300 em 30 dias). O consumo real depende das seleções feitas e não há atualização automática por minuto. Campos que a API não informa aparecem como indisponíveis; valores ausentes não são substituídos por estimativas.
 
+Rankings e atletas do elenco abrem perfis em `/jogadores/{id}`. O detalhe usa `GET /players/{id}?season=2026` somente quando o perfil é aberto e fica em cache por 24 horas, com consultas simultâneas compartilhadas. Filtros e comparador atuam localmente sobre os dados já carregados. O payload de rankings não inclui posição do jogador; nesse caso o filtro de posição é desativado e explicado, enquanto o elenco pode ser filtrado normalmente. A comparação ignora métricas ausentes e só reúne registros marcados para a mesma temporada 2026.
+
+Estimativa de consumo da área: até 10 chamadas/dia (cerca de 300 em 30 dias) se todos os rankings e o elenco forem selecionados diariamente, mais uma chamada por perfil novo aberto em cada janela de cache de 24 horas. Filtros, comparador e História do Vasco não fazem chamadas à RapidAPI. A quantidade final de consultas de perfil depende dos jogadores abertos; o sistema não pré-carrega atletas nem rankings.
+
+## História do Vasco
+
+A aba histórica é conteúdo estático no projeto, sem RapidAPI. A linha do tempo e os cards de ídolos incluem links ao Centro de Memória do Vasco, ao site oficial do clube, à CBF e à CONMEBOL. O Campeonato Sul-Americano de Campeões de 1948 é identificado por seu nome histórico e distinguido da atual Copa Libertadores.
+
 ## Matriz de cenários
 
 A matriz combina, no navegador, todas as combinações vitória/empate/derrota dos jogos da próxima rodada que envolvem o Vasco ou clubes próximos ao 7º lugar. A paginação evita criar milhares de linhas no DOM de uma vez. Jogos que não estão pendentes deixam de ser cenários; a tabela e a lista de resultados recebidas da API permanecem como fonte dos fatos.
@@ -75,9 +83,11 @@ Os resultados futuros não têm placares conhecidos. Por isso, o cálculo não i
 - `GET /api/standings`, `GET /api/teams`.
 - `GET /api/statistics/{ranking}` — ranking permitido, sempre para a temporada 2026.
 - `GET /api/teams/vasco/squad` — elenco sob demanda para a temporada 2026.
+- `GET /api/players/{id}` — perfil detalhado, sob demanda, com cache independente de 24 horas.
 - `GET /api/matches/next`, `GET /api/matches/recent`.
 - `GET /api/matches/{id}/lineup` — busca sob demanda os detalhes em `GET /matches/{id}`.
 - `GET /noticias/{slug}` — entrega a aplicação na rota da página individual; o cliente resolve a notícia pelo RSS em cache.
+- `GET /jogadores/{id}` — entrega a aplicação na página individual do jogador, inclusive ao atualizar ou compartilhar a URL.
 - `GET /api/news` — RSS do ge para o Vasco, cacheado por 15 minutos no servidor.
 - `GET /api/scenarios` — dados-base para a matriz local.
 - `POST /api/refresh` — atualiza tabela, agenda e resultados, com limite de uma atualização manual por minuto.

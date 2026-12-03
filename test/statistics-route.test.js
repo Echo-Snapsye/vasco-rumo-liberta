@@ -21,6 +21,7 @@ test("rankings são independentes, compartilham chamadas simultâneas e cacheiam
     if (parsed.pathname === "/stats/top-assists") return Response.json({ data: [{ rank: 1, player: { id: 2, name: "Assistente" }, team: { name: "Vasco" }, value: 7 }], meta: { season: "2026" } });
     if (parsed.pathname === "/teams") return Response.json({ data: [{ id: 1060091761, slug: "vasco-da-gama", name: "Vasco da Gama" }], meta: { season: "2026" } });
     if (parsed.pathname === "/teams/1060091761/squad") return Response.json({ data: [{ id: 3, name: "Atleta", position: "goalkeeper", photoUrl: "https://cdn.example/gk.png" }], meta: { season: "2026" } });
+    if (parsed.pathname === "/players/55") return Response.json({ data: { id: 55, name: "Perfil Teste", team: { name: "Vasco" }, stats: { goals: 2 } }, meta: { season: "2026" } });
     throw new Error(`Unexpected provider URL ${parsed.pathname}`);
   };
   try {
@@ -51,9 +52,20 @@ test("rankings são independentes, compartilham chamadas simultâneas e cacheiam
 
     await Promise.all([fetch(`${base}/api/statistics/scorers`), fetch(`${base}/api/statistics/assists`), fetch(`${base}/api/teams/vasco/squad`)]);
     assert.equal(calls.length, 4);
+    const [profileOne, profileConcurrent] = await Promise.all([fetch(`${base}/api/players/55`), fetch(`${base}/api/players/55`)]);
+    assert.equal(profileOne.status, 200);
+    assert.equal(profileConcurrent.status, 200);
+    assert.equal((await profileOne.json()).data.name, "Perfil Teste");
+    assert.equal(calls.length, 5);
+    const profilePage = await fetch(`${base}/jogadores/55`);
+    assert.equal(profilePage.status, 200);
+    assert.match(await profilePage.text(), /player-profile-view/);
+    const invalidProfile = await fetch(`${base}/api/players/not-a-number`);
+    assert.equal(invalidProfile.status, 400);
+    assert.equal(calls.length, 5);
     const unknown = await fetch(`${base}/api/statistics/unlisted`);
     assert.equal(unknown.status, 404);
-    assert.equal(calls.length, 4);
+    assert.equal(calls.length, 5);
     assert.doesNotMatch(JSON.stringify(calls), /test-key|rapidapi-key/i);
   } finally {
     if (server) await new Promise(resolve => server.close(resolve));

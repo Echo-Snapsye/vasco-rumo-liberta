@@ -298,6 +298,10 @@ app.get(/^\/noticias\/[a-z0-9-]{1,80}\/?$/i, (_req, res) => {
   res.sendFile(path.join(PUBLIC_DIR, "index.html"));
 });
 
+app.get(/^\/jogadores\/\d{1,15}\/?$/i, (_req, res) => {
+  res.sendFile(path.join(PUBLIC_DIR, "index.html"));
+});
+
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
 app.get("/api/status", (_req, res) => res.json({
   ok: true,
@@ -325,6 +329,25 @@ app.get("/api/statistics/:ranking", async (req, res) => {
   }
   try { replyResource(res, await loadPlayerRanking(req.params.ranking)); }
   catch (error) { routeError(res, error); }
+});
+
+app.get("/api/players/:id", async (req, res) => {
+  const id = String(req.params.id || "");
+  if (!/^\d{1,15}$/.test(id)) {
+    res.status(400).json({ error: "Identificador de jogador inválido." });
+    return;
+  }
+  try {
+    const result = await cached(`player:2026:${id}`, () => providerGet(`/players/${encodeURIComponent(id)}?season=${STATISTICS_SEASON}`), cacheTtl.statistics);
+    replyResource(res, result);
+  } catch (error) {
+    if (error?.status === 404) {
+      res.set("Cache-Control", "no-store");
+      res.status(404).json({ error: "O perfil deste jogador não está disponível na API para a temporada 2026." });
+      return;
+    }
+    routeError(res, error);
+  }
 });
 
 app.get("/api/teams/vasco/squad", async (_req, res) => {

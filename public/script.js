@@ -4,13 +4,19 @@ import { formatMatchClock, matchClockId, normalizeMatchStatus, syncMatchClock } 
 import { renderLineupDetails } from "/lineup-ui.js?v=lineups-1";
 import { renderNewsPortal, renderNewsArticle, formatNewsDate } from "/news-ui.js?v=news-article-1";
 import { findNewsArticle, newsSlugFromPath } from "/news-route.js?v=article-1";
-import { PLAYER_RANKINGS, renderRanking, renderSquad } from "/statistics-ui.js?v=statistics-1";
+import { PLAYER_RANKINGS, renderRanking, renderSquad, renderPlayerProfile, collectComparablePlayers, renderComparator, renderComparison, filterPlayerRows } from "/statistics-ui.js?v=player-history-1";
+import { renderVascoHistory } from "/vasco-history.js?v=history-1";
 
 const $ = id => document.getElementById(id);
 const newsStorySlug = newsSlugFromPath(location.pathname);
+const playerProfileId = /^\/jogadores\/(\d{1,15})\/?$/i.exec(location.pathname)?.[1] || null;
 if (newsStorySlug) {
   document.body.classList.add("news-reading-mode");
   $("news-article-view").hidden = false;
+}
+if (playerProfileId) {
+  document.body.classList.add("player-reading-mode");
+  $("player-profile-view").hidden = false;
 }
 const state = { season: "2026", teams: [], standings: null, next: null, recent: null, scenarios: null, scenarioPage: 1, apiConnected: false };
 const matchClocks = new Map();
@@ -29,6 +35,8 @@ let selectedNewsCategory = "Todas";
 const statisticsCache = new Map();
 const statisticsInflight = new Map();
 let activeStatisticsKey = null;
+let activeStatisticsRows = [];
+let activeStatisticsSource = null;
 const esc = value => String(value ?? "").replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
 
 async function request(url, options = {}) {
@@ -363,9 +371,60 @@ function bindStatisticsImages(root) {
   }, { once: true }));
 }
 
-function paintStatistics(key, entry) {
+function positionText(player) { return player?.detailedPosition || player?.position || ""; }
+function playerTeamText(player) { return player?.team?.name || player?.team?.shortName || ""; }
+function renderFilteredStatistics() {
+  if (!activeStatisticsSource || !activeStatisticsKey) return;
+  const name = $("stats-filter-name").value.trim().toLocaleLowerCase("pt-BR");
+  const team = $("stats-filter-team").value;
+  const position = $("stats-filter-position").value;
+  const rows = filterPlayerRows(activeStatisticsRows, { name, team, position, squad: activeStatisticsKey === "squad" });
   const content = $("statistics-content");
-  content.innerHTML = key === "squad" ? renderSquad(entry.payload) : renderRanking(entry.payload, PLAYER_RANKINGS.find(ranking => ranking.key === key));
+  content.innerHTML = activeStatisticsKey === "squad"
+    ? renderSquad(activeStatisticsSource.payload, rows)
+    : renderRanking(activeStatisticsSource.payload, PLAYER_RANKINGS.find(ranking => ranking.key === activeStatisticsKey), rows);
+  bindStatisticsImages(content);
+  if (!rows.length) content.innerHTML = '<div class="stats-empty">Nenhum jogador corresponde aos filtros selecionados.</div>';
+  const hasPositions = activeStatisticsRows.some(row => positionText(activeStatisticsKey === "squad" ? row : row?.player));
+  $("stats-filter-position").disabled = !hasPositions;
+  $("stats-filter-note").textContent = hasPositions ? `${rows.length} de ${activeStatisticsRows.length} jogadores` : "A API não fornece posição neste ranking; este filtro fica indisponível sem consultar jogadores individualmente.";
+}
+
+function prepareStatisticsFilters(key, entry) {
+  const filters = $("statistics-filters");
+  filters.hidden = false;
+  activeStatisticsSource = entry;
+  activeStatisticsRows = Array.isArray(entry.payload.data) ? entry.payload.data : [];
+  const teams = [...new Set(activeStatisticsRows.map(row => playerTeamText(key === "squad" ? { team: row.team } : row)).filter(Boolean))].sort((a,b) => a.localeCompare(b,"pt-BR"));
+  const positions = [...new Set(activeStatisticsRows.map(row => positionText(key === "squad" ? row : row?.player)).filter(Boolean))].sort();
+  $("stats-filter-team").innerHTML = '<option value="">Todos os clubes</option>' + teams.map(value => `<option value="${esc(value)}">${esc(value)}</option>`).join("");
+  $("stats-filter-position").innerHTML = '<option value="">Todas as posições</option>' + positions.map(value => `<option value="${esc(value)}">${esc(value)}</option>`).join("");
+  $("stats-filter-name").value = "";
+  renderFilteredStatistics();
+}
+
+function bindComparator() {
+  const players = collectComparablePlayers([...statisticsCache.values()]);
+  const content = $("statistics-content");
+  content.innerHTML = renderComparator(players);
+  const first = $("compare-player-a"), second = $("compare-player-b"), button = $("compare-submit");
+  if (!first || !second || !button) return;
+  if (players.length > 1) second.selectedIndex = 1;
+  button.addEventListener("click", () => {
+    $("comparison-output").innerHTML = renderComparison(players, first.value, second.value);
+    bindStatisticsImages($("comparison-output"));
+  });
+}
+
+function paintStatistics(key, entry) {
+  const filters = $("statistics-filters");
+  if (key === "compare") {
+    filters.hidden = true;
+    bindComparator();
+  } else {
+    prepareStatisticsFilters(key, entry);
+  }
+  const content = $("statistics-content");
   bindStatisticsImages(content);
   const updatedAt = entry.payload.updatedAt ? new Date(entry.payload.updatedAt) : new Date(entry.loadedAt);
   const updatedLabel = Number.isFinite(updatedAt.getTime())
@@ -376,10 +435,16 @@ function paintStatistics(key, entry) {
 }
 
 async function loadStatistics(key) {
-  const validKey = key === "squad" || PLAYER_RANKINGS.some(ranking => ranking.key === key);
+  const validKey = key === "compare" || key === "squad" || PLAYER_RANKINGS.some(ranking => ranking.key === key);
   if (!validKey) return;
   activeStatisticsKey = key;
   document.querySelectorAll("[data-stat-choice]").forEach(button => button.classList.toggle("active", button.dataset.statChoice === key));
+  if (key === "compare") {
+    paintStatistics("compare", { payload: {}, loadedAt: Date.now() });
+    $("statistics-notice").textContent = "Comparador local · somente estatísticas da temporada 2026 já carregadas · nenhuma consulta adicional.";
+    $("statistics-notice").className = "statistics-notice";
+    return;
+  }
   const cached = statisticsCache.get(key);
   if (cached && Date.now() - cached.loadedAt < 24 * 60 * 60_000) {
     paintStatistics(key, cached);
@@ -409,6 +474,23 @@ async function loadStatistics(key) {
   })();
   statisticsInflight.set(key, pending);
   return pending;
+}
+
+async function loadPlayerProfile(id) {
+  const content = $("player-profile-content");
+  try {
+    const payload = await request(`/api/players/${encodeURIComponent(id)}`);
+    content.innerHTML = renderPlayerProfile(payload);
+    bindStatisticsImages(content);
+    const name = payload?.data?.player?.name || payload?.data?.name || payload?.player?.name;
+    if (name) {
+      document.title = `${name} | Vasco: Rumo à Libertadores`;
+      document.querySelector('meta[name="description"]').content = `Perfil e estatísticas de ${name} na temporada 2026.`;
+    }
+  } catch (error) {
+    content.innerHTML = `<div class="player-profile-error"><p class="eyebrow">PERFIL DO JOGADOR</p><h2>Não foi possível carregar este perfil</h2><p>${esc(error.message)}</p><button class="stats-retry" id="player-profile-retry" type="button">Tentar novamente</button><p><a class="news-back-link" href="/#statistics-view">Voltar para Estatísticas</a></p></div>`;
+    $("player-profile-retry").addEventListener("click", () => loadPlayerProfile(id));
+  }
 }
 
 function renderAll() {
@@ -479,8 +561,18 @@ document.querySelectorAll(".site-tab").forEach(button => button.addEventListener
   else clearTimeout(newsRefreshTimer);
 }));
 document.querySelectorAll("[data-stat-choice]").forEach(button => button.addEventListener("click", () => loadStatistics(button.dataset.statChoice)));
+$("stats-filter-name").addEventListener("input", renderFilteredStatistics);
+$("stats-filter-team").addEventListener("change", renderFilteredStatistics);
+$("stats-filter-position").addEventListener("change", renderFilteredStatistics);
+$("stats-filter-clear").addEventListener("click", () => {
+  $("stats-filter-name").value = "";
+  $("stats-filter-team").value = "";
+  $("stats-filter-position").value = "";
+  renderFilteredStatistics();
+});
+$("history-content").innerHTML = renderVascoHistory();
 const requestedView = location.hash.slice(1);
-if (["home", "table-view", "results-view", "scenarios-view", "news-view", "statistics-view"].includes(requestedView)) {
+if (["home", "table-view", "results-view", "scenarios-view", "news-view", "statistics-view", "history-view"].includes(requestedView)) {
   document.querySelectorAll(".site-tab").forEach(tab => tab.classList.toggle("active", tab.dataset.view === requestedView));
   document.querySelectorAll(".tab-view").forEach(view => view.classList.toggle("active", view.id === requestedView));
   if (requestedView === "news-view") loadNews();
@@ -490,6 +582,7 @@ $("scenario-prev").addEventListener("click", () => { state.scenarioPage = Math.m
 $("scenario-next").addEventListener("click", () => { state.scenarioPage += 1; renderScenarios(); });
 
 if (newsStorySlug) loadNewsArticle(newsStorySlug);
+else if (playerProfileId) loadPlayerProfile(playerProfileId);
 else loadInitial().catch(error => {
   setConnection(false, "Dados indisponíveis");
   setNotice(error.message, "error");
@@ -500,7 +593,7 @@ else loadInitial().catch(error => {
 setInterval(tickMatchClocks, 1000);
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible") return;
-  if (newsStorySlug) return;
+  if (newsStorySlug || playerProfileId) return;
   tickMatchClocks();
   clearTimeout(autoRefreshTimer);
   loadInitial().catch(error => setNotice(error.message, "error")).finally(scheduleAutoRefresh);
