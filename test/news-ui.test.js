@@ -20,10 +20,24 @@ test("portal mostra manchete, quatro secundárias, lista cronológica, mercado e
   assert.equal((html.match(/class="news-latest-item"/g) || []).length, 3);
   assert.match(html, /Chegadas/);
   assert.match(html, /Negociação/);
+  assert.match(html, /stage-negotiation/);
   assert.match(html, /Imagem não disponível/);
+  assert.match(html, /news-latest-image/);
+  assert.match(html, /<strong>12:00<\/strong>/);
+  assert.match(html, /news-lead-kicker/);
   assert.match(html, /Ler no ge/);
   assert.match(html, /data-news-category="Mercado"/);
   assert.ok(html.indexOf("Vasco notícia 5") < html.indexOf("Vasco notícia 6"));
+});
+
+test("mercado conserva rumores como rumores e distingue saída, sem rotular como confirmação", () => {
+  const rumors = [{ ...sample[0], market: { direction: "arrival", stage: "Rumor" } }, { ...sample[1], market: { direction: "departure", stage: "Notícia da fonte" } }];
+  const html = renderNewsPortal({ data: rumors });
+  assert.match(html, /stage-rumor/);
+  assert.match(html, /Rumor/);
+  assert.match(html, /stage-source/);
+  assert.match(html, /Saídas/);
+  assert.doesNotMatch(html, /Anunciado pela fonte/);
 });
 
 test("renderização escapa texto e não duplica item nas faixas editoriais", () => {

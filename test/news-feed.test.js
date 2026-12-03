@@ -32,6 +32,7 @@ test("lê RSS, valida datas e retém apenas notícias identificadas com o Vasco"
 test("a filtragem exige menção clara ao Vasco no título ou início do resumo", () => {
   assert.equal(isVascoNews({ title: "Vasco enfrenta o Vitória" }), true);
   assert.equal(isVascoNews({ title: "Partida tem horários definidos", contentSnippet: "O Vasco joga nesta rodada." }), true);
+  assert.equal(isVascoNews({ title: "Partida define os classificados da rodada", contentSnippet: `${"A rodada terá confrontos decisivos. ".repeat(8)}O Vasco também joga neste fim de semana.` }), false);
   assert.equal(isVascoNews({ title: "Quartas da Copinha Feminina", contentSnippet: "Datas e horários da competição." }), false);
 });
 

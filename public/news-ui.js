@@ -11,6 +11,16 @@ function formatDate(value) {
   }).format(date) + " · Brasília";
 }
 
+function formatLatestTime(value) {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return { time: "--:--", date: "Data indisponível" };
+  const options = { timeZone: "America/Sao_Paulo" };
+  return {
+    time: new Intl.DateTimeFormat("pt-BR", { ...options, hour: "2-digit", minute: "2-digit" }).format(date),
+    date: new Intl.DateTimeFormat("pt-BR", { ...options, day: "2-digit", month: "2-digit" }).format(date),
+  };
+}
+
 function sourceLink(item) {
   return `<a class="news-source-link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">Ler no ${esc(item.source || "ge")} ↗</a>`;
 }
@@ -21,7 +31,8 @@ function imageMarkup(item, className) {
 }
 
 function marketItem(item) {
-  return `<article class="news-market-item"><span class="news-market-stage">${esc(item.market.stage)}</span><a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.title)}</a><small>${esc(item.source)} · ${esc(formatDate(item.publishedAt))}</small></article>`;
+  const stageClass = item.market.stage === "Rumor" ? "rumor" : item.market.stage === "Negociação" ? "negotiation" : item.market.stage === "Anunciado pela fonte" ? "reported" : "source";
+  return `<article class="news-market-item"><span class="news-market-stage stage-${stageClass}">${esc(item.market.stage)}</span><a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.title)}</a><small>${esc(item.source)} · ${esc(formatDate(item.publishedAt))}</small></article>`;
 }
 
 export function renderNewsPortal(payload, selectedCategory = "Todas") {
@@ -41,7 +52,7 @@ export function renderNewsPortal(payload, selectedCategory = "Todas") {
   }).join("");
 
   const leadMarkup = lead
-    ? `<article class="news-lead">${imageMarkup(lead, "news-lead-image")}<div class="news-lead-copy"><span class="news-category-label">${esc(lead.category)}</span><h3>${esc(lead.title)}</h3><p class="news-meta">${esc(lead.source)} · ${esc(formatDate(lead.publishedAt))}</p>${sourceLink(lead)}</div></article>`
+    ? `<article class="news-lead">${imageMarkup(lead, "news-lead-image")}<div class="news-lead-copy"><div class="news-lead-kicker"><span class="news-category-label">${esc(lead.category)}</span><span class="news-meta">${esc(lead.source)} · ${esc(formatDate(lead.publishedAt))}</span></div><h3>${esc(lead.title)}</h3>${sourceLink(lead)}</div></article>`
     : `<div class="news-empty">${payload?.error ? esc(payload.error) : "Ainda não há notícias do Vasco disponíveis no feed."}</div>`;
 
   const secondaryMarkup = secondary.length
@@ -49,10 +60,13 @@ export function renderNewsPortal(payload, selectedCategory = "Todas") {
     : "";
 
   const latestMarkup = latest.length
-    ? latest.map(item => `<article class="news-latest-item"><time datetime="${esc(item.publishedAt)}">${esc(formatDate(item.publishedAt))}</time><div><span class="news-category-label">${esc(item.category)}</span><h3><a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.title)}</a></h3><p>${esc(item.source)} · ${sourceLink(item)}</p></div></article>`).join("")
+    ? latest.map(item => {
+      const published = formatLatestTime(item.publishedAt);
+      return `<article class="news-latest-item">${imageMarkup(item, "news-latest-image")}<time datetime="${esc(item.publishedAt)}"><strong>${esc(published.time)}</strong><small>${esc(published.date)}</small></time><div class="news-latest-copy"><span class="news-category-label">${esc(item.category)}</span><h3><a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.title)}</a></h3><span class="news-latest-source">${esc(item.source)} · ${sourceLink(item)}</span></div></article>`;
+    }).join("")
     : `<p class="news-empty-inline">${filtered.length > 1 ? "Você chegou ao fim das notícias desta categoria." : "Nenhuma outra notícia disponível nesta categoria."}</p>`;
 
-  const marketMarkup = `<section class="news-market-column"><div class="news-market-panel"><p class="eyebrow">MERCADO DA BOLA</p><h3>Chegadas</h3>${arrivals.length ? arrivals.map(marketItem).join("") : '<p class="news-empty-inline">Nenhuma notícia de chegada identificada no feed.</p>'}</div><div class="news-market-panel"><h3>Saídas</h3>${departures.length ? departures.map(marketItem).join("") : '<p class="news-empty-inline">Nenhuma notícia de saída identificada no feed.</p>'}</div></section>`;
+  const marketMarkup = `<section class="news-market-column"><div class="news-market-panel arrivals-panel"><p class="eyebrow">MERCADO DA BOLA</p><h3><span aria-hidden="true">↗</span> Chegadas</h3>${arrivals.length ? arrivals.map(marketItem).join("") : '<p class="news-empty-inline">Nenhuma notícia de chegada identificada no feed.</p>'}</div><div class="news-market-panel departures-panel"><p class="eyebrow">JANELA DO VASCO</p><h3><span aria-hidden="true">↘</span> Saídas</h3>${departures.length ? departures.map(marketItem).join("") : '<p class="news-empty-inline">Nenhuma notícia de saída identificada no feed.</p>'}</div></section>`;
 
   return `<div class="news-category-bar" aria-label="Categorias de notícias">${categoryButtons}</div><div class="news-layout"><div class="news-main-column">${leadMarkup}${secondaryMarkup}<section class="news-latest-panel"><div class="news-subhead"><p class="eyebrow">ACOMPANHE</p><h3>Últimas notícias</h3></div>${latestMarkup}</section></div>${marketMarkup}</div>`;
 }

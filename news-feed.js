@@ -29,10 +29,11 @@ export function normalizeNewsText(value) {
 export function isVascoNews(item) {
   const title = normalizeNewsText(item?.title);
   const description = normalizeNewsText(item?.contentSnippet || item?.description || item?.content || item?.["content:encoded"]);
-  // A dedicated team feed is not sufficient by itself: require a Vasco identifier
-  // in the headline or near the start of the publisher's summary.
+  // Prefer a clear club reference in the headline. When the headline is generic,
+  // accept it only if the summary opens with a Vasco reference; a late mention in
+  // a long description is too weak to establish relevance.
   if (VASCO_TERMS.test(title)) return true;
-  return VASCO_TERMS.test(description.slice(0, 320));
+  return VASCO_TERMS.test(description.slice(0, 110)) && /^(?:o |a |no |em |vasco )/.test(description);
 }
 
 function canonicalNewsUrl(value) {

@@ -2,7 +2,7 @@ import { buildScenarioPage } from "/scenario-engine.js";
 import { buildZoneLegend, getFormResults, getZoneInfo } from "/standings-ui.js?v=zone-form-fix-1";
 import { formatMatchClock, matchClockId, normalizeMatchStatus, syncMatchClock } from "/match-clock.js?v=match-clock-1";
 import { renderLineupDetails } from "/lineup-ui.js?v=lineups-1";
-import { renderNewsPortal, formatNewsDate } from "/news-ui.js?v=news-1";
+import { renderNewsPortal, formatNewsDate } from "/news-ui.js?v=news-2";
 
 const $ = id => document.getElementById(id);
 const state = { season: "2026", teams: [], standings: null, next: null, recent: null, scenarios: null, scenarioPage: 1, apiConnected: false };
