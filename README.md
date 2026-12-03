@@ -22,6 +22,8 @@ Abra `http://localhost:3000`. No macOS/Linux, defina `RAPIDAPI_KEY` com o mecani
 | `RAPIDAPI_HOST` | Não | Host RapidAPI; padrão `brasileirao-serie-a.p.rapidapi.com`. |
 | `BRASILEIRAO_SEASON` | Não | Temporada consultada; padrão `2026`. |
 | `PORT` | Não | Porta HTTP; o Render fornece esse valor automaticamente. |
+| `ADMIN_PANEL_USER` | Não | Usuário do painel privado de uso RapidAPI. Sem ambos os campos de admin, o painel fica desativado. |
+| `ADMIN_PANEL_PASSWORD` | Não | Senha do Basic Auth do painel; configure somente no ambiente privado do Render. |
 
 O MCP do Codex e o serviço hospedado são processos separados. A configuração MCP não injeta a chave no Render. No painel do serviço Render, adicione `RAPIDAPI_KEY` em **Environment** e use o valor da chave RapidAPI. A chave não fica no HTML, JavaScript, logs, ZIP ou GitHub.
 
@@ -41,6 +43,14 @@ O servidor usa os endpoints do host RapidAPI do Brasileirão:
 - `GET /matches/{id}` — detalhes de uma partida, consultados somente quando alguém pede a escalação.
 
 As respostas são `{ "data": [...], "meta": {...} }`. A classificação fornece pontos, vitórias, gols e saldo; jogos fornecem `homeTeam`, `awayTeam`, `score`, `status`, `kickoff` e `round`. A integração foi conferida com respostas HTTP 200 para classificação, clubes, próximos jogos e resultados.
+
+## Monitor privado da RapidAPI
+
+Configure `ADMIN_PANEL_USER` e `ADMIN_PANEL_PASSWORD` no ambiente do Render para ativar `/admin/rapidapi`. O navegador solicita autenticação HTTP Basic por HTTPS. Sem as duas variáveis, tanto a página quanto a rota de dados ficam desativadas. Use uma senha forte e exclusiva, que não seja a chave da RapidAPI. O painel lê apenas contadores internos e não consulta o provedor.
+
+A contabilização fica centralizada no ponto em que o servidor inicia uma chamada ao host RapidAPI. Registra endpoint, horário, status HTTP, falhas e 429. Cache-hit, cache-miss e chamadas concorrentes compartilhadas são contadores separados; um cache-hit corresponde a uma consulta interna que não precisou iniciar nova chamada externa. A projeção mensal é uma estimativa baseada na média observada desde o início do processo no mês.
+
+O serviço Render atual não tem banco de dados nem disco persistente configurado. Por isso o monitor mantém seus dados somente na memória: reinício, deploy ou troca de instância zera o histórico e o contador não substitui a medição mensal oficial da RapidAPI. O painel pode contar somente este processo e não inclui outros consumidores da chave. O plano atual é Free e não há volume/disco persistente listado na configuração do serviço.
 
 O cache fica no servidor, compartilha consultas simultâneas e limita atualizações manuais. A classificação e os próximos jogos têm cache-base de 12 horas fora da janela de partidas; quando existe jogo ao vivo ou a até três horas do início/fim, ambos caem para 15 minutos. O feed ao vivo tem cache de 10 minutos, resultados completos de 12 horas e times de 24 horas. Essa janela curta em dias de jogo preserva a sincronização sem consultar o provedor em cada atualização da página. Se a RapidAPI responder 429, o servidor aplica espera crescente e mostra uma mensagem segura. Quando existir dado anterior, ele continua disponível como cópia em cache.
 
@@ -82,6 +92,8 @@ Os resultados futuros não têm placares conhecidos. Por isso, o cálculo não i
 
 - `GET /api/health` — saúde do servidor.
 - `GET /api/status` — temporada, provedor e presença da variável de chave (sem revelar seu valor).
+- `GET /admin/rapidapi` — painel interno; exige `ADMIN_PANEL_USER` e `ADMIN_PANEL_PASSWORD`.
+- `GET /api/admin/rapidapi-usage` — métricas internas; mesma autenticação e sem segredos.
 - `GET /api/standings`, `GET /api/teams`.
 - `GET /api/statistics/{ranking}` — ranking permitido, sempre para a temporada 2026.
 - `GET /api/teams/vasco/squad` — elenco sob demanda para a temporada 2026.

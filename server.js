@@ -1,13 +1,17 @@
 import express from "express";
+import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { extractOgImage, parseNewsFeed } from "./news-feed.js";
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
+const PROCESS_STARTED_AT = Date.now();
 const SEASON = process.env.BRASILEIRAO_SEASON || "2026";
 const RAPIDAPI_KEY = process.env.RAPIDAPI_KEY;
 const RAPIDAPI_HOST = process.env.RAPIDAPI_HOST || "brasileirao-serie-a.p.rapidapi.com";
+const ADMIN_PANEL_USER = process.env.ADMIN_PANEL_USER || "";
+const ADMIN_PANEL_PASSWORD = process.env.ADMIN_PANEL_PASSWORD || "";
 const API_BASE = `https://${RAPIDAPI_HOST}`;
 const TIMEZONE = "America/Sao_Paulo";
 const NEWS_FEED_URL = "https://pox.globo.com/rss/ge/futebol/times/vasco";
@@ -16,6 +20,8 @@ const MATCH_PAGE_SIZE = 100;
 
 const cache = new Map();
 const inFlight = new Map();
+const rapidApiUsageByDay = new Map();
+let rapidApiLastCallAt = null;
 const cacheTtl = {
   // 12h fora da janela de partidas mantém folga para o plano BASIC;
   // jogos ao vivo/próximos continuam usando atualização curta abaixo.
@@ -72,11 +78,144 @@ function retryAfter(response) {
   return Number.isFinite(date) ? Math.max(0, date - Date.now()) : 0;
 }
 
+function usageDate(timestamp = Date.now()) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: TIMEZONE, year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(timestamp);
+  const value = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return `${value.year}-${value.month}-${value.day}`;
+}
+
+function usageDay(timestamp = Date.now()) {
+  const day = usageDate(timestamp);
+  if (!rapidApiUsageByDay.has(day)) {
+    rapidApiUsageByDay.set(day, { calls: 0, successes: 0, failures: 0, rateLimited: 0, cacheHits: 0, cacheMisses: 0, coalesced: 0, endpoints: {} });
+  }
+  return rapidApiUsageByDay.get(day);
+}
+
+function normalizedResource(endpoint) {
+  let pathname;
+  try { pathname = new URL(endpoint, API_BASE).pathname; }
+  catch { pathname = "/unknown"; }
+  return pathname.replace(/^\/matches\/\d+$/, "/matches/{id}").replace(/^\/players\/\d+$/, "/players/{id}").replace(/^\/teams\/\d+\/squad$/, "/teams/{id}/squad");
+}
+
+function beginRapidApiCall(endpoint) {
+  const at = Date.now();
+  const resource = normalizedResource(endpoint);
+  const day = usageDay(at);
+  const current = day.endpoints[resource] || { calls: 0, successes: 0, failures: 0, rateLimited: 0 };
+  current.calls += 1;
+  day.endpoints[resource] = current;
+  day.calls += 1;
+  rapidApiLastCallAt = new Date(at).toISOString();
+  return { at, resource, day, endpoint: current, finished: false };
+}
+
+function finishRapidApiCall(call, { status = null, success = false, rateLimited = false } = {}) {
+  if (!call || call.finished) return;
+  call.finished = true;
+  if (success) {
+    call.day.successes += 1;
+    call.endpoint.successes += 1;
+  } else {
+    call.day.failures += 1;
+    call.endpoint.failures += 1;
+  }
+  if (rateLimited) {
+    call.day.rateLimited += 1;
+    call.endpoint.rateLimited += 1;
+  }
+  call.endpoint.lastStatus = status;
+}
+
+function rapidResourceForCacheKey(key) {
+  if (["standings", "teams", "next", "recent", "live"].includes(key)) return `/${key === "next" ? "matches/next" : key === "recent" ? "matches" : key === "live" ? "matches/live" : key}`;
+  if (key.startsWith("lineup:")) return "/matches/{id}";
+  if (key.startsWith("player:")) return "/players/{id}";
+  if (key.startsWith("squad:")) return "/teams/{id}/squad";
+  if (key.startsWith("statistics:")) {
+    const ranking = key.split(":").at(-1);
+    const endpoint = PLAYER_STAT_ENDPOINTS[ranking];
+    return endpoint ? `/stats/${endpoint}` : null;
+  }
+  return null;
+}
+
+function trackCacheUse(key, field) {
+  const resource = rapidResourceForCacheKey(key);
+  if (resource) usageDay()[field] += 1;
+}
+
+function rapidApiUsageSnapshot() {
+  const now = Date.now();
+  const today = usageDate(now);
+  const month = today.slice(0, 7);
+  const matchingDays = [...rapidApiUsageByDay.entries()].filter(([date]) => date.startsWith(month)).sort(([a], [b]) => a.localeCompare(b));
+  const monthly = { calls: 0, successes: 0, failures: 0, rateLimited: 0, cacheHits: 0, cacheMisses: 0, coalesced: 0, endpoints: {} };
+  for (const [, daily] of matchingDays) {
+    for (const field of ["calls", "successes", "failures", "rateLimited", "cacheHits", "cacheMisses", "coalesced"]) monthly[field] += daily[field];
+    for (const [resource, counts] of Object.entries(daily.endpoints)) {
+      const total = monthly.endpoints[resource] || { calls: 0, successes: 0, failures: 0, rateLimited: 0 };
+      for (const field of ["calls", "successes", "failures", "rateLimited"]) total[field] += counts[field];
+      total.lastStatus = counts.lastStatus;
+      monthly.endpoints[resource] = total;
+    }
+  }
+  const processStart = new Date(PROCESS_STARTED_AT);
+  const observedDays = processStart.toISOString().slice(0, 7) === month
+    ? Math.max(1, Number(today.slice(8, 10)) - Number(usageDate(processStart.getTime()).slice(8, 10)) + 1)
+    : Number(today.slice(8, 10));
+  const daysInMonth = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
+  return {
+    limit: 500,
+    month,
+    trackingSince: processStart.toISOString(),
+    lastCallAt: rapidApiLastCallAt,
+    monthly: { ...monthly, projection: monthly.calls ? Math.round(monthly.calls / observedDays * daysInMonth) : null, observedDays },
+    daily: matchingDays.slice(-31).map(([date, counts]) => ({ date, ...counts })),
+    persistence: "memory-only",
+  };
+}
+
+function safeEqual(left, right) {
+  const a = Buffer.from(String(left));
+  const b = Buffer.from(String(right));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+function requireAdmin(req, res, next) {
+  if (!ADMIN_PANEL_USER || !ADMIN_PANEL_PASSWORD) {
+    res.set("Cache-Control", "no-store").status(503).json({ error: "Painel administrativo desativado. Configure ADMIN_PANEL_USER e ADMIN_PANEL_PASSWORD no ambiente do servidor." });
+    return;
+  }
+  const [scheme, encoded] = String(req.headers.authorization || "").split(/\s+/, 2);
+  let username = "", password = "";
+  if (scheme?.toLowerCase() === "basic" && encoded) {
+    try {
+      const credentials = Buffer.from(encoded, "base64").toString("utf8");
+      const separator = credentials.indexOf(":");
+      if (separator >= 0) {
+        username = credentials.slice(0, separator);
+        password = credentials.slice(separator + 1);
+      }
+    } catch { /* credencial inválida */ }
+  }
+  if (safeEqual(username, ADMIN_PANEL_USER) && safeEqual(password, ADMIN_PANEL_PASSWORD)) {
+    next();
+    return;
+  }
+  res.set("WWW-Authenticate", 'Basic realm="Vasco RapidAPI Monitor", charset="UTF-8"');
+  res.set("Cache-Control", "no-store").status(401).type("text/plain").send("Autenticação administrativa necessária.");
+}
+
 async function providerGet(endpoint) {
   if (!RAPIDAPI_KEY) throw new ProviderError(503);
   if (Date.now() < rateLimitedUntil) throw new ProviderError(429, rateLimitedUntil - Date.now());
 
   let response;
+  const usageCall = beginRapidApiCall(endpoint);
   try {
     response = await fetch(`${API_BASE}${endpoint}`, {
       headers: {
@@ -87,22 +226,34 @@ async function providerGet(endpoint) {
       signal: AbortSignal.timeout(12_000),
     });
   } catch (error) {
+    finishRapidApiCall(usageCall, { status: null });
     if (error?.name === "TimeoutError" || error?.name === "AbortError") throw error;
     throw new ProviderError(502);
   }
 
   if (response.status === 429) {
+    finishRapidApiCall(usageCall, { status: 429, rateLimited: true });
     const wait = Math.max(retryAfter(response), rateLimitBackoff);
     rateLimitedUntil = Date.now() + wait;
     rateLimitBackoff = Math.min(rateLimitBackoff * 2, 30 * 60_000);
     throw new ProviderError(429, wait);
   }
-  if (!response.ok) throw new ProviderError(response.status);
+  if (!response.ok) {
+    finishRapidApiCall(usageCall, { status: response.status });
+    throw new ProviderError(response.status);
+  }
 
   let body;
   try { body = await response.json(); }
-  catch { throw new ProviderError(502); }
-  if (body?.error) throw new ProviderError(502);
+  catch {
+    finishRapidApiCall(usageCall, { status: response.status });
+    throw new ProviderError(502);
+  }
+  if (body?.error) {
+    finishRapidApiCall(usageCall, { status: response.status });
+    throw new ProviderError(502);
+  }
+  finishRapidApiCall(usageCall, { status: response.status, success: true });
   rateLimitBackoff = 60_000;
   return body;
 }
@@ -113,8 +264,15 @@ function hasFresh(entry) {
 
 async function cached(key, loader, ttl = cacheTtl[key], { force = false } = {}) {
   const old = cache.get(key);
-  if (!force && hasFresh(old)) return { body: old.body, stale: false, cachedAt: old.cachedAt };
-  if (inFlight.has(key)) return inFlight.get(key);
+  if (!force && hasFresh(old)) {
+    trackCacheUse(key, "cacheHits");
+    return { body: old.body, stale: false, cachedAt: old.cachedAt };
+  }
+  if (inFlight.has(key)) {
+    trackCacheUse(key, "coalesced");
+    return inFlight.get(key);
+  }
+  trackCacheUse(key, "cacheMisses");
 
   const pending = (async () => {
     try {
@@ -326,6 +484,12 @@ app.get(/^\/jogadores\/\d{1,15}\/?$/i, (_req, res) => {
 });
 
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
+app.get(/^\/admin\/rapidapi\/?$/, requireAdmin, (_req, res) => {
+  res.set("Cache-Control", "no-store").sendFile(path.join(path.dirname(fileURLToPath(import.meta.url)), "admin-rapidapi.html"));
+});
+app.get("/api/admin/rapidapi-usage", requireAdmin, (_req, res) => {
+  res.set("Cache-Control", "no-store").json(rapidApiUsageSnapshot());
+});
 app.get("/api/status", (_req, res) => res.json({
   ok: true,
   configured: Boolean(RAPIDAPI_KEY),
