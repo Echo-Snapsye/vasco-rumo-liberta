@@ -5,6 +5,16 @@ const esc = value => String(value ?? "").replace(/[&<>"']/g, character => ({ "&"
 const nameOf = team => team?.name || team?.shortName || "Clube";
 const isVasco = team => /vasco/i.test(`${team?.name || ""} ${team?.shortName || ""} ${team?.slug || ""}`);
 
+export function getCompetitionProjection(position) {
+  const rank = Number(position);
+  if (!Number.isInteger(rank) || rank < 1 || rank > 20) return null;
+  if (rank <= 5) return { competition: "Copa Libertadores", range: "1º–5º" };
+  if (rank <= 7) return { competition: "Pré-Libertadores", range: "6º–7º" };
+  if (rank <= 13) return { competition: "Copa Sul-Americana", range: "8º–13º" };
+  if (rank <= 16) return { competition: "Fora da zona continental", range: "14º–16º" };
+  return { competition: "Zona de rebaixamento", range: "17º–20º" };
+}
+
 export function summarizeVascoStandings(payload) {
   const rows = Array.isArray(payload?.data) ? payload.data : [];
   const vasco = rows.find(row => isVasco(row?.team));
@@ -13,6 +23,7 @@ export function summarizeVascoStandings(payload) {
     .sort((a, b) => Number(b.position) - Number(a.position))[0];
   const insideZone = cut && Number(vasco.position) <= Number(cut.position);
   const gap = cut && !insideZone ? Math.max(0, Number(cut.points) - Number(vasco.points)) : null;
+  const projection = getCompetitionProjection(vasco.position);
   return {
     position: vasco.position,
     points: vasco.points,
@@ -20,6 +31,8 @@ export function summarizeVascoStandings(payload) {
     drawn: vasco.drawn,
     lost: vasco.lost,
     zone: getZoneInfo(vasco.zone).label,
+    competition: projection?.competition ?? null,
+    positionRange: projection?.range ?? null,
     cutPosition: cut?.position ?? null,
     insideZone: Boolean(insideZone),
     gap: Number.isFinite(gap) ? gap : null,

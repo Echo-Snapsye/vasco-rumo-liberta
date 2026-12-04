@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { summarizeVascoStandings, findVascoNextMatch, selectVascoRecentResults, renderHomeNextMatch, renderHomeRecentResults } from "../public/home-ui.js";
+import { summarizeVascoStandings, getCompetitionProjection, findVascoNextMatch, selectVascoRecentResults, renderHomeNextMatch, renderHomeRecentResults } from "../public/home-ui.js";
 
 const fixture = (id, kickoff, home, away, extra = {}) => ({
   id, season: "2026", kickoff, status: "scheduled",
@@ -19,6 +19,22 @@ test("resumo inicial usa campanha e zona continental informadas pela tabela", ()
   assert.equal(summary.cutPosition, 6);
   assert.equal(summary.gap, 5);
   assert.equal(summary.insideZone, false);
+});
+
+test("projeção da competição acompanha as cinco faixas de posição configuradas", () => {
+  const cases = [
+    [1, "Copa Libertadores", "1º–5º"], [5, "Copa Libertadores", "1º–5º"],
+    [6, "Pré-Libertadores", "6º–7º"], [7, "Pré-Libertadores", "6º–7º"],
+    [8, "Copa Sul-Americana", "8º–13º"], [13, "Copa Sul-Americana", "8º–13º"],
+    [14, "Fora da zona continental", "14º–16º"], [16, "Fora da zona continental", "14º–16º"],
+    [17, "Zona de rebaixamento", "17º–20º"], [20, "Zona de rebaixamento", "17º–20º"],
+  ];
+  for (const [position, competition, range] of cases) {
+    assert.deepEqual(getCompetitionProjection(position), { competition, range });
+  }
+  assert.equal(getCompetitionProjection(0), null);
+  assert.equal(getCompetitionProjection(21), null);
+  assert.equal(getCompetitionProjection(null), null);
 });
 
 test("resumo não inventa corte continental quando zona não vem da API", () => {

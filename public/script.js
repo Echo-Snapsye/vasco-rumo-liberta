@@ -266,12 +266,10 @@ function renderStandings() {
     $("points").textContent = String(summary.points ?? "—");
     $("record").textContent = `${summary.won ?? "—"} V • ${summary.drawn ?? "—"} E • ${summary.lost ?? "—"} D`;
     $("zone").textContent = summary.zone;
-    $("distance").textContent = summary.insideZone ? "Na zona" : summary.gap == null ? "—" : summary.gap === 0 ? "Empatado" : `${summary.gap} pts`;
-    $("distance-label").textContent = summary.cutPosition == null
-      ? "A API não informou as zonas continentais"
-      : summary.insideZone ? `Dentro das posições continentais · corte ${summary.cutPosition}º`
-        : summary.gap === 0 ? `Pontos iguais ao corte · ${summary.cutPosition}º`
-          : `Para alcançar o corte continental · ${summary.cutPosition}º`;
+    $("competition").textContent = summary.competition || "—";
+    $("competition-label").textContent = summary.positionRange
+      ? `Vasco em ${summary.position}º · faixa ${summary.positionRange}. Projeção pela tabela atual; vaga não garantida.`
+      : "Posição indisponível para calcular a projeção.";
   }
   const updated = state.standings.updatedAt ? new Date(state.standings.updatedAt) : null;
   $("table-date").textContent = updated ? `Tabela recebida em ${dateTime(updated.toISOString())}${state.standings.stale ? " · usando cópia em cache" : ""}.` : "";
