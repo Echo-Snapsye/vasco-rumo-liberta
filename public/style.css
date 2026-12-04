@@ -169,5 +169,5 @@
 
 /* Capa VASCOMBATE: usa a arte original sem distorção e mantém o conteúdo legível. */
 body.vasco-legends-background{position:relative;isolation:isolate;background:transparent}
-body.vasco-legends-background::before{position:fixed;inset:0;z-index:-1;content:"";pointer-events:none;background-color:#090909;background-image:radial-gradient(ellipse at 80% 4%,rgba(92,13,23,.32),transparent 36rem),linear-gradient(rgba(0,0,0,.78),rgba(0,0,0,.82)),url("/images/GCoysvEWYAAkqZU.jpg");background-position:center center,center center,center 34%;background-size:auto,auto,cover;background-repeat:no-repeat}
+body.vasco-legends-background::before{position:fixed;inset:0;z-index:-1;content:"";pointer-events:none;background-color:#090909;background-image:radial-gradient(ellipse at 80% 4%,rgba(92,13,23,.32),transparent 36rem),linear-gradient(rgba(0,0,0,.78),rgba(0,0,0,.82)),url("/images/Vascombate_%20o%20her%C3%B3i%20sob%20a%20chuva.png");background-position:center center,center center,center 34%;background-size:auto,auto,cover;background-repeat:no-repeat}
 @media(max-width:700px){body.vasco-legends-background::before{background-position:center center,center center,center 28%;background-size:auto,auto,cover}}
