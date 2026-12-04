@@ -1,7 +1,7 @@
 import { newsArticlePath } from "./news-route.js";
 
 const esc = value => String(value ?? "").replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
-const categories = ["Profissional", "Mercado", "Base", "Feminino", "Torcida", "Gestão"];
+const categories = ["Profissional", "Mercado da bola", "Categorias de base", "Futebol feminino", "Torcida", "Gestão"];
 
 function formatDate(value) {
   const date = new Date(value);
@@ -52,7 +52,7 @@ export function renderNewsArticle(item, error = "") {
   const originalLink = articleSourceUrl
     ? `<a class="news-original-button" href="${esc(articleSourceUrl)}" target="_blank" rel="noopener noreferrer">Ler matéria completa no ${esc(item.source || "ge")} ↗</a>`
     : '<p class="news-description-missing">O link original não está disponível.</p>';
-  return `<a class="news-back-link" href="/#news-view">← Voltar às notícias</a><article class="news-reading-article"><header class="news-reading-header"><span class="news-category-label">${esc(item.category)}</span><h1>${esc(item.title)}</h1><p class="news-reading-meta"><span>${esc(item.source || "ge")}</span><time datetime="${esc(item.publishedAt)}">${esc(dateLabel)}</time></p></header><figure class="news-reading-figure">${imageMarkup(item, "news-reading-image")}<figcaption>${esc(item.imageUrl ? `Imagem da matéria · ${item.source || "ge"}` : "Imagem não disponibilizada pela fonte")}</figcaption></figure><div class="news-reading-body">${item.description ? `<p>${esc(item.description)}</p>` : '<p class="news-description-missing">A fonte não disponibilizou um resumo para esta notícia no RSS.</p>'}</div><aside class="news-original-source"><p class="eyebrow">FONTE ORIGINAL</p><p>O resumo acima foi fornecido pelo RSS. Leia a matéria completa no site da fonte.</p>${originalLink}</aside></article>`;
+  return `<a class="news-back-link" href="/#news-view">← Voltar às notícias</a><article class="news-reading-article"><header class="news-reading-header"><span class="news-category-label">${esc(item.category || "Sem categoria")}</span><h1>${esc(item.title)}</h1><p class="news-reading-meta"><span>${esc(item.source || "ge")}</span><time datetime="${esc(item.publishedAt)}">${esc(dateLabel)}</time></p></header><figure class="news-reading-figure">${imageMarkup(item, "news-reading-image")}<figcaption>${esc(item.imageUrl ? `Imagem da matéria · ${item.source || "ge"}` : "Imagem não disponibilizada pela fonte")}</figcaption></figure><div class="news-reading-body">${item.description ? `<p>${esc(item.description)}</p>` : '<p class="news-description-missing">A fonte não disponibilizou um resumo para esta notícia no RSS.</p>'}</div><aside class="news-original-source"><p class="eyebrow">FONTE ORIGINAL</p><p>O resumo acima foi fornecido pelo RSS. Leia a matéria completa no site da fonte.</p>${originalLink}</aside></article>`;
 }
 
 export function renderNewsPortal(payload, selectedCategory = "Todas") {
@@ -63,8 +63,9 @@ export function renderNewsPortal(payload, selectedCategory = "Todas") {
   const [lead, ...following] = filtered;
   const secondary = following.slice(0, 4);
   const latest = following.slice(4, 24);
-  const arrivals = all.filter(item => item.market?.direction === "arrival").slice(0, 6);
-  const departures = all.filter(item => item.market?.direction === "departure").slice(0, 6);
+  const marketNews = filtered.filter(item => item.category === "Mercado da bola");
+  const arrivals = marketNews.filter(item => item.market?.direction === "arrival").slice(0, 6);
+  const departures = marketNews.filter(item => item.market?.direction === "departure").slice(0, 6);
 
   const categoryButtons = ["Todas", ...categories].map(category => {
     const count = category === "Todas" ? all.length : all.filter(item => item.category === category).length;
@@ -72,17 +73,17 @@ export function renderNewsPortal(payload, selectedCategory = "Todas") {
   }).join("");
 
   const leadMarkup = lead
-    ? `<article class="news-lead">${imageMarkup(lead, "news-lead-image")}<div class="news-lead-copy"><div class="news-lead-kicker"><span class="news-category-label">${esc(lead.category)}</span><span class="news-meta">${esc(lead.source)} · ${esc(formatDate(lead.publishedAt))}</span></div><h3><a href="${esc(newsArticlePath(lead))}">${esc(lead.title)}</a></h3>${sourceLink(lead)}</div></article>`
+    ? `<article class="news-lead">${imageMarkup(lead, "news-lead-image")}<div class="news-lead-copy"><div class="news-lead-kicker"><span class="news-category-label">${esc(lead.category || "Sem categoria")}</span><span class="news-meta">${esc(lead.source)} · ${esc(formatDate(lead.publishedAt))}</span></div><h3><a href="${esc(newsArticlePath(lead))}">${esc(lead.title)}</a></h3>${sourceLink(lead)}</div></article>`
     : `<div class="news-empty">${payload?.error ? esc(payload.error) : "Ainda não há notícias do Vasco disponíveis no feed."}</div>`;
 
   const secondaryMarkup = secondary.length
-    ? `<div class="news-secondary-grid">${secondary.map(item => `<article class="news-secondary">${imageMarkup(item, "news-secondary-image")}<div class="news-secondary-copy"><span class="news-category-label">${esc(item.category)}</span><h3><a href="${esc(newsArticlePath(item))}">${esc(item.title)}</a></h3><p class="news-meta">${esc(item.source)} · ${esc(formatDate(item.publishedAt))}</p></div></article>`).join("")}</div>`
+    ? `<div class="news-secondary-grid">${secondary.map(item => `<article class="news-secondary">${imageMarkup(item, "news-secondary-image")}<div class="news-secondary-copy"><span class="news-category-label">${esc(item.category || "Sem categoria")}</span><h3><a href="${esc(newsArticlePath(item))}">${esc(item.title)}</a></h3><p class="news-meta">${esc(item.source)} · ${esc(formatDate(item.publishedAt))}</p></div></article>`).join("")}</div>`
     : "";
 
   const latestMarkup = latest.length
     ? latest.map(item => {
       const published = formatLatestTime(item.publishedAt);
-      return `<article class="news-latest-item">${imageMarkup(item, "news-latest-image")}<time datetime="${esc(item.publishedAt)}"><strong>${esc(published.time)}</strong><small>${esc(published.date)}</small></time><div class="news-latest-copy"><span class="news-category-label">${esc(item.category)}</span>${marketStageMarkup(item)}<h3><a href="${esc(newsArticlePath(item))}">${esc(item.title)}</a></h3><span class="news-latest-source">${esc(item.source)} · ${sourceLink(item)}</span></div></article>`;
+      return `<article class="news-latest-item">${imageMarkup(item, "news-latest-image")}<time datetime="${esc(item.publishedAt)}"><strong>${esc(published.time)}</strong><small>${esc(published.date)}</small></time><div class="news-latest-copy"><span class="news-category-label">${esc(item.category || "Sem categoria")}</span>${marketStageMarkup(item)}<h3><a href="${esc(newsArticlePath(item))}">${esc(item.title)}</a></h3><span class="news-latest-source">${esc(item.source)} · ${sourceLink(item)}</span></div></article>`;
     }).join("")
     : `<p class="news-empty-inline">${filtered.length > 1 ? "Você chegou ao fim das notícias desta categoria." : "Nenhuma outra notícia disponível nesta categoria."}</p>`;
 
@@ -100,7 +101,7 @@ export function renderHomeNewsHighlights(payload) {
     const summary = String(item.description || "").trim();
     const excerpt = summary ? `${esc(summary.slice(0, 150))}${summary.length > 150 ? "…" : ""}` : "Resumo não disponibilizado pela fonte.";
     const marketStage = item.market?.stage ? `<span class="home-news-market-stage">${esc(item.market.stage)}</span>` : "";
-    return `<article class="home-news-item${index === 0 ? " featured" : ""}"><a class="home-news-image-link" href="${esc(newsArticlePath(item))}" aria-label="Abrir notícia: ${esc(item.title)}">${imageMarkup(item, "home-news-image")}</a><div class="home-news-copy"><span class="news-category-label">${esc(item.category)}</span>${marketStage}<h3><a href="${esc(newsArticlePath(item))}">${esc(item.title)}</a></h3>${index === 0 ? `<p>${excerpt}</p>` : ""}<small>${esc(item.source || "ge")} · ${esc(formatDate(item.publishedAt))}</small></div></article>`;
+    return `<article class="home-news-item${index === 0 ? " featured" : ""}"><a class="home-news-image-link" href="${esc(newsArticlePath(item))}" aria-label="Abrir notícia: ${esc(item.title)}">${imageMarkup(item, "home-news-image")}</a><div class="home-news-copy"><span class="news-category-label">${esc(item.category || "Sem categoria")}</span>${marketStage}<h3><a href="${esc(newsArticlePath(item))}">${esc(item.title)}</a></h3>${index === 0 ? `<p>${excerpt}</p>` : ""}<small>${esc(item.source || "ge")} · ${esc(formatDate(item.publishedAt))}</small></div></article>`;
   }).join("")}</div>`;
 }
 

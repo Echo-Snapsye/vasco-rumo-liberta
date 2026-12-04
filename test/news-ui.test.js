@@ -9,7 +9,7 @@ const sample = Array.from({ length: 8 }, (_, index) => ({
   url: `https://ge.globo.com/futebol/times/vasco/noticia/${index}`,
   source: "ge",
   publishedAt: new Date(Date.UTC(2026, 11, 2, 20 - index)).toISOString(),
-  category: index === 0 ? "Mercado" : "Profissional",
+  category: index === 0 ? "Mercado da bola" : "Profissional",
   imageUrl: index === 0 ? "https://s2-ge.glbimg.com/vasco.jpg" : null,
   market: index === 0 ? { direction: "arrival", stage: "Negociação" } : null,
 }));
@@ -27,7 +27,7 @@ test("portal mostra manchete, quatro secundárias, lista cronológica, mercado e
   assert.match(html, /<strong>12:00<\/strong>/);
   assert.match(html, /news-lead-kicker/);
   assert.match(html, /Ler no ge/);
-  assert.match(html, /data-news-category="Mercado"/);
+  assert.match(html, /data-news-category="Mercado da bola"/);
   assert.ok(html.indexOf("Vasco notícia 5") < html.indexOf("Vasco notícia 6"));
 });
 
@@ -42,7 +42,7 @@ test("home reutiliza manchetes do mesmo feed, mantém links internos e resumo se
 });
 
 test("mercado conserva rumores como rumores e distingue saída, sem rotular como confirmação", () => {
-  const rumors = [{ ...sample[0], market: { direction: "arrival", stage: "Rumor" } }, { ...sample[1], market: { direction: "departure", stage: "Notícia da fonte" } }];
+  const rumors = [{ ...sample[0], market: { direction: "arrival", stage: "Rumor" } }, { ...sample[1], category: "Mercado da bola", market: { direction: "departure", stage: "Notícia da fonte" } }];
   const html = renderNewsPortal({ data: rumors });
   assert.match(html, /stage-rumor/);
   assert.match(html, /Rumor/);
@@ -104,4 +104,35 @@ test("notícia removida do RSS tem estado vazio tratado, sem link externo invent
   assert.doesNotMatch(html, /target="_blank"/);
   const error = renderNewsArticle(null, "Serviço temporariamente indisponível.");
   assert.match(error, /news-retry-button/);
+});
+
+test("filtros isolam categorias, atualizam quantidades e mantêm manchete e painel no filtro", () => {
+  const make = (slug, title, category, market = null) => ({
+    ...sample[0], id: "https://ge.globo.com/futebol/times/vasco/noticia/" + slug,
+    url: "https://ge.globo.com/futebol/times/vasco/noticia/" + slug, title, category, market,
+  });
+  const feed = [
+    ...Array.from({ length: 6 }, (_, index) => make("prof-" + index, "Profissional jogo " + index, "Profissional")),
+    make("mercado", "Mercado contratação profissional", "Mercado da bola", { direction: "arrival", stage: "Negociação" }),
+    make("base", "Base Sub-20 contratação", "Categorias de base", { direction: "arrival", stage: "Negociação" }),
+    make("feminino", "Feminino contratação", "Futebol feminino", { direction: "arrival", stage: "Rumor" }),
+    make("torcida", "Torcida campanha", "Torcida"),
+    make("gestao", "Gestão SAF", "Gestão"),
+    make("unknown", "Assunto não classificado", null),
+  ];
+  const categories = ["Profissional", "Mercado da bola", "Categorias de base", "Futebol feminino", "Torcida", "Gestão"];
+  for (const category of categories) {
+    const html = renderNewsPortal({ data: feed }, category);
+    assert.match(html, new RegExp('data-news-category="' + category + '"[^>]*aria-pressed="true"'));
+    for (const item of feed) {
+      if (item.category === category) assert.ok(html.includes(item.title), "missing " + item.title + " in " + category);
+      else assert.ok(!html.includes(item.title), "leaked " + item.title + " into " + category);
+    }
+    if (category !== "Mercado da bola") assert.doesNotMatch(html, /Mercado contratação profissional/);
+  }
+  const all = renderNewsPortal({ data: feed }, "Todas");
+  for (const item of feed) assert.ok(all.includes(item.title));
+  assert.match(all, /Sem categoria/);
+  assert.match(all, /data-news-category="Profissional"[^>]*>Profissional <span>6<\/span>/);
+  assert.match(all, /data-news-category="Mercado da bola"[^>]*>Mercado da bola <span>1<\/span>/);
 });

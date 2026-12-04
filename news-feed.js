@@ -87,21 +87,35 @@ export function extractOgImage(html, pageUrl) {
   return null;
 }
 
-export function classifyNewsCategory(value) {
-  const text = normalizeNewsText(value);
-  if (/\b(mercado|contratacao|reforco|negocia|transferencia)\b/.test(text)) return "Mercado";
-  if (/\b(sub ?\d{2}|base|copinha|junior|juniores)\b/.test(text)) return "Base";
-  if (/\b(feminino|feminina|mulheres)\b/.test(text)) return "Feminino";
-  if (/\b(torcida|torcedor|torcedora|ingressos|sao januario)\b/.test(text)) return "Torcida";
-  if (/\b(saf|diretoria|gestao|presidente|conselho|administracao)\b/.test(text)) return "Gestão";
-  return "Profissional";
-}
+const NEWS_CATEGORY_PATTERNS = {
+  base: /\b(sub ?\d{2}|categorias? de base|futebol de base|copinha|junior(?:es)?|cria(?:s)? da base|base do vasco|para a base|revelad[oa]s? pelo vasco|revelad[oa]s? pela base)\b/,
+  female: /\b(feminino|feminina|futebol feminino|equipe feminina|mulheres)\b/,
+  supporters: /\b(torcida|torcedor|torcedora|ingresso|campanha de torcedores|manifestacao da torcida|evento da torcida)\b/,
+  market: /\b(reforco|contratacao|contrata|contratou|contratado|transferencia|renovacao|renova|renovou|emprestimo|venda de jogador|saida de jogador|deixa o vasco)\b/,
+  negotiation: /\bnegocia(?:cao|coes)?\b.{0,100}\b(atacante|zagueiro|lateral|goleiro|jogador|meia|treinador|tecnico)\b/,
+  management: /\b(saf|diretoria|gestao|presidente|conselho|administracao|financeir[oa]s?|balanco|divida|orcamento|institucional|assembleia|eleicao|votacao|decisao judicial)\b/,
+  professional: /\b(profissional|time principal|elenco|jogador(?:es)?|treinador|tecnico|comissao tecnica|partidas?|jog(?:o|os|a|am)|rodadas?|brasileirao|campeonatos?|resultados?|desempenho|treinos?|treinamento|escalacao|bastidores|gols?|classicos?|temporada|preparacao|confrontos?|vence|vencer|vitoria|derrota|empata|empate|goleia|classifica|elimina)\b/,
+};
 
-export function classifyMarket(title) {
-  const text = normalizeNewsText(title);
+export function classifyNewsCategory(title, description = "") {
+  const headline = normalizeNewsText(title);
+  const summary = normalizeNewsText(description);
+  const text = `${headline} ${summary}`.trim();
+  if (!text) return null;
+  if (NEWS_CATEGORY_PATTERNS.base.test(text)) return "Categorias de base";
+  if (NEWS_CATEGORY_PATTERNS.female.test(text)) return "Futebol feminino";
+  if (NEWS_CATEGORY_PATTERNS.supporters.test(text)) return "Torcida";
+  if (NEWS_CATEGORY_PATTERNS.market.test(text) || NEWS_CATEGORY_PATTERNS.negotiation.test(text)) return "Mercado da bola";
+  if (NEWS_CATEGORY_PATTERNS.management.test(text)) return "Gestão";
+  if (NEWS_CATEGORY_PATTERNS.professional.test(text)) return "Profissional";
+  return null;
+}
+export function classifyMarket(title, description = "") {
+  const text = normalizeNewsText(`${title} ${description}`);
   const arrival = MARKET_ARRIVAL.test(text);
   const departure = MARKET_DEPARTURE.test(text);
-  if (arrival === departure) return null;
+  const renewal = /\b(renova|renovacao|renovou|renovar contrato|extensao de contrato|novo contrato)\b/.test(text);
+  if (arrival === departure && !renewal) return null;
   const stage = MARKET_RUMOR.test(text)
     ? "Rumor"
     : MARKET_CONFIRMED.test(text)
@@ -109,9 +123,8 @@ export function classifyMarket(title) {
       : MARKET_NEGOTIATION.test(text)
         ? "Negociação"
         : "Notícia da fonte";
-  return { direction: arrival ? "arrival" : "departure", stage };
+  return { direction: renewal && !arrival && !departure ? "renewal" : arrival ? "arrival" : "departure", stage };
 }
-
 function parsedImage(item) {
   return extractRssImage(item);
 }
@@ -143,7 +156,8 @@ export async function parseNewsFeed(xml, now = Date.now()) {
     const timestamp = Date.parse(item.isoDate || item.pubDate || "");
     if (!title || !url || !Number.isFinite(timestamp) || !isVascoNews(item)) continue;
     const publishedAt = new Date(timestamp).toISOString();
-    const category = classifyNewsCategory(`${title} ${item.contentSnippet || ""}`);
+    const description = item.contentSnippet || item.description || item.content || "";
+    const category = classifyNewsCategory(title, description);
     candidates.push({
       id: url,
       title,
@@ -153,7 +167,7 @@ export async function parseNewsFeed(xml, now = Date.now()) {
       category,
       description: rssDescription(item),
       imageUrl: parsedImage(item),
-      market: classifyMarket(title),
+      market: classifyMarket(title, description),
       _normalizedTitle: normalizeNewsText(title),
     });
   }

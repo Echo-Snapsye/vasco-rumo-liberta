@@ -52,7 +52,7 @@ test("página invalida cache dos módulos e atualiza o card após carregar a cla
     readFile(new URL("../public/index.html", import.meta.url), "utf8"),
     readFile(new URL("../public/script.js", import.meta.url), "utf8"),
   ]);
-  assert.match(html, /script\.js\?v=projection-card-4/);
+  assert.match(html, /script\.js\?v=news-categories-1/);
   assert.match(script, /from \"\/home-ui\.js\?v=projection-card-4\"/);
   assert.match(script, /const rows = dataRows\(state\.standings\)/);
   assert.match(script, /summarizeVascoStandings\(\{ data: rows \}\)/);
