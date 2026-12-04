@@ -51,6 +51,16 @@ test("mercado conserva rumores como rumores e distingue saída, sem rotular como
   assert.doesNotMatch(html, /Anunciado pela fonte/);
 });
 
+test("lista cronológica mostra o estágio de mercado apenas quando fornecido pela fonte", () => {
+  const items = sample.slice(0, 7).map(item => ({ ...item, market: null }));
+  items[5] = { ...items[5], market: { direction: "arrival", stage: "Rumor" } };
+  const html = renderNewsPortal({ data: items });
+  assert.match(html, /class="news-market-stage stage-rumor news-latest-market-stage"/);
+  assert.match(html, /Rumor/);
+  const noStage = renderNewsPortal({ data: sample.map(item => ({ ...item, market: null })) });
+  assert.doesNotMatch(noStage, /news-latest-market-stage/);
+});
+
 test("renderização escapa texto e não duplica item nas faixas editoriais", () => {
   const item = { ...sample[0], title: "Vasco <script>alert(1)</script>" };
   const html = renderNewsPortal({ data: [item] });

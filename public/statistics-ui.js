@@ -18,7 +18,12 @@ const POSITION_GROUPS = [
   { key: "midfielder", label: "Meio-campistas" },
   { key: "forward", label: "Atacantes" },
 ];
-const POSITION_LABELS = { GK: "Goleiro", RB: "Lateral-direito", LB: "Lateral-esquerdo", CB: "Zagueiro", WB: "Ala", DM: "Volante", CM: "Meio-campista", AM: "Meia ofensivo", RW: "Ponta direita", LW: "Ponta esquerda", ST: "Centroavante", SS: "Segundo atacante", CF: "Centroavante" };
+const POSITION_LABELS = { GK: "Goleiro", G: "Goleiro", RB: "Lateral-direito", LB: "Lateral-esquerdo", CB: "Zagueiro", WB: "Ala", DF: "Defensor", DEF: "Defensor", D: "Defensor", DM: "Volante", CM: "Meio-campista", MF: "Meio-campista", M: "Meio-campista", AM: "Meia ofensivo", RW: "Ponta direita", LW: "Ponta esquerda", ST: "Centroavante", SS: "Segundo atacante", CF: "Centroavante", FW: "Atacante", FWD: "Atacante", F: "Atacante" };
+const POSITION_GROUP_LABELS = { goalkeeper: "Goleiro", defender: "Defensor", midfielder: "Meio-campista", forward: "Atacante" };
+export function positionLabel(value) {
+  const code = String(value || "");
+  return POSITION_LABELS[code.toUpperCase()] || POSITION_GROUP_LABELS[code.toLowerCase()] || code || "Posição não informada";
+}
 
 function photoMarkup(url, name, className = "stat-player-photo") {
   if (!url || !/^https:\/\//i.test(String(url))) return `<span class="${className} photo-placeholder" role="img" aria-label="Foto não disponível"><span>V</span></span>`;
@@ -122,11 +127,18 @@ export function renderPlayerProfile(payload) {
 }
 
 export const COMPARISON_METRICS = Object.freeze([
-  ["appearances", "Jogos"], ["minutes", "Minutos"], ["goals", "Gols"], ["assists", "Assistências"], ["expectedGoals", "xG"],
-  ["expectedAssists", "xA"], ["shots", "Finalizações"], ["shotsOnTarget", "No alvo"], ["keyPasses", "Passes decisivos"],
-  ["bigChancesCreated", "Grandes chances criadas"], ["passesCompleted", "Passes completos"], ["tacklesWon", "Desarmes"],
-  ["interceptions", "Interceptações"], ["saves", "Defesas"], ["yellowCards", "Amarelos"], ["redCards", "Vermelhos"],
+  ["appearances", "Jogos", "all"], ["minutes", "Minutos", "all"], ["goals", "Gols", "field"], ["assists", "Assistências", "field"], ["expectedGoals", "xG", "field"],
+  ["expectedAssists", "xA", "field"], ["shots", "Finalizações", "field"], ["shotsOnTarget", "No alvo", "field"], ["keyPasses", "Passes decisivos", "field"],
+  ["bigChancesCreated", "Grandes chances criadas", "field"], ["passesCompleted", "Passes completos", "field"], ["tacklesWon", "Desarmes", "field"],
+  ["interceptions", "Interceptações", "field"], ["saves", "Defesas", "goalkeeper"], ["yellowCards", "Amarelos", "all"], ["redCards", "Vermelhos", "all"],
 ]);
+
+function playerRole(position) {
+  const value = String(position || "").toLowerCase();
+  if (value === "goalkeeper" || value === "gk" || value.includes("goleiro")) return "goalkeeper";
+  if (["defender", "midfielder", "forward"].includes(value) || /^(rb|lb|cb|wb|dm|cm|am|rw|lw|st|ss|cf)$/.test(value)) return "field";
+  return "unknown";
+}
 
 export function collectComparablePlayers(cacheEntries) {
   const players = new Map();
@@ -178,7 +190,9 @@ export function renderComparison(players, firstId, secondId) {
   const a = players.find(player => String(player.id) === String(firstId));
   const b = players.find(player => String(player.id) === String(secondId));
   if (!a || !b || a.id === b.id || a.season !== b.season || a.season !== "2026") return '<p class="stats-empty-inline">Escolha dois jogadores distintos com dados da temporada 2026.</p>';
-  const rows = COMPARISON_METRICS.filter(([field]) => Number.isFinite(Number(a.stats[field])) && a.stats[field] != null && Number.isFinite(Number(b.stats[field])) && b.stats[field] != null);
+  const roleA = playerRole(a.position), roleB = playerRole(b.position);
+  const compatibleRole = roleA === roleB ? roleA : "unknown";
+  const rows = COMPARISON_METRICS.filter(([field, , scope]) => (scope === "all" || scope === compatibleRole) && Number.isFinite(Number(a.stats[field])) && a.stats[field] != null && Number.isFinite(Number(b.stats[field])) && b.stats[field] != null);
   if (!rows.length) return '<p class="stats-empty-inline">Não há estatísticas comparáveis disponíveis para os dois jogadores.</p>';
-  return `<div class="compare-head"><div>${photoMarkup(a.photoUrl,a.name,"compare-photo")}<strong>${esc(a.name)}</strong><span>${esc(a.team?.name || "Clube não informado")}</span><span>${esc(a.position || "Posição não informada")}</span></div><div>${photoMarkup(b.photoUrl,b.name,"compare-photo")}<strong>${esc(b.name)}</strong><span>${esc(b.team?.name || "Clube não informado")}</span><span>${esc(b.position || "Posição não informada")}</span></div></div><div class="compare-metrics">${rows.map(([field,label]) => { const av=Number(a.stats[field]), bv=Number(b.stats[field]), max=Math.max(Math.abs(av),Math.abs(bv),1); const delta=av-bv; const diff=delta===0 ? "Empate" : `${delta>0?"+":""}${display(delta)} para ${delta>0?esc(a.name):esc(b.name)}`; return `<article class="compare-metric"><header><span>${esc(label)}</span><strong>${esc(display(av))} <i>×</i> ${esc(display(bv))}</strong></header><div class="compare-bars"><span><i style="width:${Math.max(2,Math.abs(av)/max*100)}%"></i></span><span><i style="width:${Math.max(2,Math.abs(bv)/max*100)}%"></i></span></div><small>${diff}</small></article>`; }).join("")}</div>`;
+  return `<div class="compare-head"><div>${photoMarkup(a.photoUrl,a.name,"compare-photo")}<strong>${esc(a.name)}</strong><span>${esc(a.team?.name || "Clube não informado")}</span><span>${esc(positionLabel(a.position))}</span></div><div>${photoMarkup(b.photoUrl,b.name,"compare-photo")}<strong>${esc(b.name)}</strong><span>${esc(b.team?.name || "Clube não informado")}</span><span>${esc(positionLabel(b.position))}</span></div></div><div class="compare-metrics">${rows.map(([field,label]) => { const av=Number(a.stats[field]), bv=Number(b.stats[field]), max=Math.max(Math.abs(av),Math.abs(bv),1); const delta=av-bv; const diff=delta===0 ? "Empate" : `${delta>0?"+":""}${display(delta)} para ${delta>0?esc(a.name):esc(b.name)}`; return `<article class="compare-metric"><header><span>${esc(label)}</span><strong>${esc(display(av))} <i>×</i> ${esc(display(bv))}</strong></header><div class="compare-bars"><span><i style="width:${Math.max(2,Math.abs(av)/max*100)}%"></i></span><span><i style="width:${Math.max(2,Math.abs(bv)/max*100)}%"></i></span></div><small>${diff}</small></article>`; }).join("")}</div>`;
 }

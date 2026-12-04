@@ -29,6 +29,9 @@ test("gera os três resultados possíveis e projeta 7º/8º", () => {
   assert.equal(result.rows[0].seventh.label, "Vasco da Gama");
   assert.equal(result.rows[1].seventh.label, "Santos");
   assert.equal(result.rows[2].seventh.label, "Santos");
+  assert.ok(result.rows.every(row => row.vascoPosition.label));
+  assert.match(result.rows[0].vascoPosition.label, /º|Em aberto/);
+  assert.equal(result.rows.length, 3);
 });
 
 test("pagina os cenários sem recalcular a temporada", () => {

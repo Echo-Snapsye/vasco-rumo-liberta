@@ -108,7 +108,66 @@
 .home-news-market-stage{display:inline-block;margin-left:6px;padding:2px 5px;border:1px solid #4b3630;border-radius:8px;color:#e1a36d;font-size:7px;font-weight:800}
 .header .crest img{display:block;width:100%;height:100%;padding:5px;border-radius:50%;object-fit:contain;background:#fff}
 
-/* Arte de homenagem: arquivo servido de public/images/vasco-legends-background.png. */
+/* Refinos responsivos finais — sem alterar a arte de fundo aprovada. */
+.result-group-matches.single-match{grid-template-columns:minmax(0,1fr);justify-items:center}
+.result-group-matches.single-match .result-match{width:100%}
+.result-match{position:relative;border-left:3px solid #4a4a4a}
+.result-match.result-victory{border-left-color:#39bd78;background:linear-gradient(100deg,#12251a,#151414 36%)}
+.result-match.result-draw{border-left-color:#d9b845;background:linear-gradient(100deg,#262215,#151414 36%)}
+.result-match.result-defeat{border-left-color:#df4c58;background:linear-gradient(100deg,#281518,#151414 36%)}
+.result-match.result-home-win,.result-match.result-away-win{border-left-color:#777}
+.result-outcome-badge{display:inline-flex;margin:0 0 8px 2px;padding:4px 7px;border:1px solid #4a4a4a;border-radius:10px;color:#ddd;font-size:9px;font-weight:800;letter-spacing:.04em}
+.result-victory .result-outcome-badge{border-color:#276942;background:#14251a;color:#91e0ad}
+.result-draw .result-outcome-badge{border-color:#66562a;background:#282316;color:#f0d77c}
+.result-defeat .result-outcome-badge{border-color:#713039;background:#291519;color:#ffa0a7}
+.scenario-legend{display:flex;flex-wrap:wrap;gap:9px 16px;margin:10px 2px 0;color:#c2baba;font-size:10px}
+.scenario-legend[hidden]{display:none}
+.scenario-legend span{display:inline-flex;align-items:center;gap:6px}
+.scenario-legend i{width:10px;height:10px;border-radius:3px}
+.scenario-legend-win{background:#178d51}.scenario-legend-draw{background:#e6bd43}.scenario-legend-loss{background:#df6345}
+.scenario-table th.vasco-rank-head{background:#36171d;color:#fff}
+.news-lead-image,.news-secondary-image,.news-latest-image{object-fit:contain;background:#0c0b0b}
+.news-lead-image{height:auto;min-height:0;max-height:430px;aspect-ratio:16/10}
+.news-secondary-image{height:auto;min-height:0;aspect-ratio:16/9}
+.news-latest-image{height:64px;object-fit:contain}
+.news-latest-market-stage{display:table;margin:5px 0 1px;font-size:8px}
+.news-latest-copy{min-width:0}.news-latest-item h3{overflow-wrap:anywhere}
+.statistics-filters label,.compare-controls label{color:#d0caca;font-size:11px}
+.statistics-filters input,.statistics-filters select,.compare-controls select{font-size:13px}
+.stats-filter-note,.ranking-player>span,.ranking-player>small,.ranking-value>span,.compare-head span,.compare-metric header,.compare-metric small{color:#b8b1b1;font-size:10px}
+.history-jump-nav{display:flex;flex-wrap:wrap;gap:8px;margin:-8px 0 19px}
+.history-jump-nav a{padding:8px 11px;border:1px solid #493438;border-radius:18px;background:#1c1415;color:#f0c4c7;font-size:11px;font-weight:700;text-decoration:none}
+.history-jump-nav a:hover,.history-jump-nav a:focus-visible{border-color:#a8454e;background:#301619;color:#fff}
+.history-intro>p:last-child,.history-title-catalog>header>p:last-child,.history-title-catalog>header>p:not(.eyebrow){color:#c1baba;font-size:12px;line-height:1.75}
+.history-title-card>p:not(.history-title-years){color:#c1baba;font-size:11px;line-height:1.7}
+.history-title-card .history-title-count{color:#c2bbbb;font-size:10px}
+.history-title-card a,.history-event a,.history-idol a{font-size:10px;line-height:1.5;text-decoration:underline;text-underline-offset:2px}
+.history-event p,.history-idol p{color:#c1baba;font-size:12px;line-height:1.7}
+@media(max-width:700px){
+  .site-tabs{overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin}
+  .site-tab{flex:0 0 auto;white-space:nowrap;padding-inline:12px}
+  .scenario-legend{font-size:10px}
+}
+@media(max-width:600px){
+  .news-lead-image{aspect-ratio:16/9;max-height:none}
+  .news-secondary-image{aspect-ratio:16/9}
+  .history-jump-nav{position:sticky;top:6px;z-index:5;padding:7px;border:1px solid #342b2c;border-radius:10px;background:#100e0ef2;backdrop-filter:blur(8px)}
+  .history-jump-nav a{flex:1 1 auto;text-align:center;padding:8px 7px;font-size:10px}
+  .result-match-meta{font-size:9px}
+  .result-outcome-badge{font-size:9px}
+}
+@media(max-width:390px){
+  .wrap{padding-inline:10px}
+  .panel{padding:12px}
+  .site-tabs{margin-inline:-2px}
+  .site-tab{padding-inline:10px;font-size:10px}
+  .news-latest-item{grid-template-columns:54px 38px minmax(0,1fr);gap:5px}
+  .news-latest-image{width:54px;height:44px}
+  .news-latest-item h3{font-size:12px}
+  .news-latest-item .news-category-label{font-size:7px}
+}
+
+/* Capa VASCOMBATE: usa a arte original sem distorção e mantém o conteúdo legível. */
 body.vasco-legends-background{position:relative;isolation:isolate;background:transparent}
-body.vasco-legends-background::before{position:fixed;inset:0;z-index:-1;content:"";pointer-events:none;background-image:linear-gradient(rgba(0,0,0,.74),rgba(0,0,0,.78)),url("/images/vasco-legends-background.png");background-position:center center;background-size:cover;background-repeat:no-repeat}
-@media(max-width:700px){body.vasco-legends-background::before{position:absolute;min-height:100%}}
+body.vasco-legends-background::before{position:fixed;inset:0;z-index:-1;content:"";pointer-events:none;background-color:#090909;background-image:radial-gradient(ellipse at 80% 4%,rgba(92,13,23,.32),transparent 36rem),linear-gradient(rgba(0,0,0,.78),rgba(0,0,0,.82)),url("/images/GCoysvEWYAAkqZU.jpg");background-position:center center,center center,center 34%;background-size:auto,auto,cover;background-repeat:no-repeat}
+@media(max-width:700px){body.vasco-legends-background::before{background-position:center center,center center,center 28%;background-size:auto,auto,cover}}

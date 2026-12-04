@@ -4,12 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#080808">
-  <meta name="description" content="Classificação, jogos, resultados e cenários do Vasco no Brasileirão Série A.">
-  <title>Vasco: Rumo à Libertadores</title>
+  <meta name="description" content="Notícias, estatísticas, história, jogos e campanha do Vasco da Gama em um só lugar.">
+  <meta name="application-name" content="VASCO EM FOCO">
+  <meta property="og:title" content="VASCO EM FOCO">
+  <meta property="og:description" content="Notícias, estatísticas, história, jogos e campanha do Vasco da Gama em um só lugar.">
+  <title>VASCO EM FOCO</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=history-results-2">
+  <link rel="stylesheet" href="/style.css?v=final-visual-fixes-2">
 </head>
 <body class="vasco-legends-background">
   <div class="topline" aria-hidden="true"></div>
@@ -17,8 +20,8 @@
     <header class="header">
       <div class="crest" aria-label="Vasco da Gama">V</div>
       <div class="brand">
-        <p class="eyebrow">CAMPEONATO BRASILEIRO • <span id="season-label">2026</span></p>
-        <h1>Vasco <span>Rumo à Libertadores</span></h1>
+        <p class="eyebrow">PORTAL DO VASCO • <span id="season-label">2026</span></p>
+        <h1>VASCO <span>EM FOCO</span></h1>
         <p class="sub">Acompanhe a caminhada cruzmaltina.</p>
       </div>
       <div id="connection" class="connection" role="status"><i></i><span>Conferindo fonte</span></div>
@@ -26,9 +29,9 @@
 
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-copy">
-        <p class="eyebrow">NOSSO OBJETIVO</p>
-        <h2 id="hero-title">O caminho até<br><em>a América.</em></h2>
-        <p>Classificação, jogos e cenários do Brasileirão em um só lugar.</p>
+        <p class="eyebrow">PAIXÃO QUE ATRAVESSA GERAÇÕES</p>
+        <h2 id="hero-title">O Vasco<br><em>em todos os campos.</em></h2>
+        <p>Notícias, história, jogos e números do Gigante da Colina.</p>
       </div>
       <div class="hero-mark" aria-hidden="true">CRVG</div>
     </section>
@@ -132,6 +135,7 @@
         <p class="results-help">A matriz combina os resultados possíveis dos jogos pendentes que podem alterar a disputa pelas posições próximas ao Vasco e ao 7º lugar. Quando a API marca um jogo como encerrado, ele deixa de ser uma possibilidade e a classificação atualizada serve de base.</p>
         <div id="scenario-summary" class="scenario-summary" aria-live="polite">Calculando cenários…</div>
         <div id="scenarios" class="scenario-scroll"><div class="loading">Buscando jogos e classificação…</div></div>
+        <div id="scenario-legend" class="scenario-legend" hidden aria-label="Legenda dos resultados"><strong>Legenda:</strong><span><i class="scenario-legend-win"></i>Vitória do mandante</span><span><i class="scenario-legend-draw"></i>Empate</span><span><i class="scenario-legend-loss"></i>Vitória do visitante</span></div>
         <div id="scenario-pagination" class="scenario-pagination" hidden>
           <button id="scenario-prev" class="page-button" type="button">← Anterior</button>
           <span id="scenario-page-label"></span>
@@ -204,6 +208,6 @@
     <footer><span>Feito por torcedor, para torcedor.</span><span>Este projeto não é oficial do Vasco nem da CBF.</span></footer>
     <div class="signature" aria-label="Assinatura by ecko"><span>by</span> <strong>ecko</strong></div>
   </main>
-  <script type="module" src="/script.js?v=history-results-2"></script>
+  <script type="module" src="/script.js?v=final-visual-fixes-3"></script>
 </body>
 </html>

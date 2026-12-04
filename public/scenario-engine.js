@@ -51,7 +51,9 @@ function normalizeStanding(row, index) {
 function positionResult(sorted, index, activeIds) {
   const selected = sorted[index];
   if (!selected) return { label: "—", uncertain: false, teams: [] };
-  const tied = sorted.filter(team => team.points === selected.points && team.won === selected.won);
+  const points = selected.projectedPoints ?? selected.points;
+  const wins = selected.projectedWins ?? selected.won;
+  const tied = sorted.filter(team => (team.projectedPoints ?? team.points) === points && (team.projectedWins ?? team.won) === wins);
   if (tied.length > 1 && tied.some(team => activeIds.has(team.id))) {
     return {
       label: `Em aberto: ${tied.map(team => team.name).join(" / ")}`,
@@ -60,6 +62,21 @@ function positionResult(sorted, index, activeIds) {
     };
   }
   return { label: selected.name, uncertain: false, teams: [selected.name] };
+}
+
+function projectedPosition(sorted, teamId, activeIds) {
+  const index = sorted.findIndex(team => team.id === teamId);
+  if (index < 0) return { label: "—", uncertain: true };
+  const selected = sorted[index];
+  const tiedIndexes = sorted.map((team, tiedIndex) => ({ team, tiedIndex }))
+    .filter(({ team }) => team.projectedPoints === selected.projectedPoints && team.projectedWins === selected.projectedWins)
+    .map(({ tiedIndex }) => tiedIndex);
+  if (tiedIndexes.length > 1 && tiedIndexes.some(tiedIndex => activeIds.has(sorted[tiedIndex].id))) {
+    const first = tiedIndexes[0] + 1;
+    const last = tiedIndexes.at(-1) + 1;
+    return { label: `Em aberto (${first}º–${last}º)`, uncertain: true, first, last };
+  }
+  return { label: `${index + 1}º`, uncertain: false, first: index + 1, last: index + 1 };
 }
 
 function resolveMatch(row, fixture) {
@@ -144,7 +161,7 @@ export function buildScenarioPage(standingsPayload, matchesPayload, requestedPag
     const currentRoundPending = new Set(projection.filter(team => tracked.has(team.id)).map(team => team.id));
     const seventh = positionResult(projection, 6, currentRoundPending);
     const eighth = positionResult(projection, 7, currentRoundPending);
-    pageRows.push({ outcomes, seventh, eighth, vascoPosition: projection.findIndex(team => team.id === vasco.id) + 1 });
+    pageRows.push({ outcomes, seventh, eighth, vascoPosition: projectedPosition(projection, vasco.id, currentRoundPending) });
   }
 
   return { matches: relevant, rows: pageRows, total, page, pageCount, round: firstRound ?? null, pageSize };

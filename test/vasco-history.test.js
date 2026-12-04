@@ -13,6 +13,10 @@ test("história tem cronologia ordenada, marcos datados e fontes em todos os eve
   assert.match(html, /Quarto título brasileiro/);
   assert.match(html, /distinto da atual Copa Libertadores/);
   assert.match(html, /Fonte: CBF/);
+  assert.match(html, /history-jump-nav/);
+  assert.match(html, /href="#history-title-catalog"/);
+  assert.match(html, /id="history-timeline"/);
+  assert.match(html, /id="history-idols"/);
 });
 
 test("ídolos estão vinculados a referências e links externos são protegidos", () => {

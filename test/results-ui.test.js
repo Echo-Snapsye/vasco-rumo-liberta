@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { formatResultDate, formatResultTime, groupResults } from "../public/results-ui.js";
+import { formatResultDate, formatResultTime, groupResults, resultOutcome } from "../public/results-ui.js";
 
 const game = (id, date, round, extra = {}) => ({
   id, season: 2026, status: "finished", kickoff: date,
@@ -48,5 +48,13 @@ test("HTML oferece os controles de agrupamento e descreve o arquivo da temporada
   assert.match(html, /data-results-mode="date"/);
   assert.match(html, /data-results-mode="round"/);
   assert.match(html, /Todos os jogos finalizados que a API disponibiliza para a temporada atual/);
-  assert.match(html, /script\.js\?v=history-results-2/);
+  assert.match(html, /script\.js\?v=final-visual-fixes-3/);
+});
+
+test("resultado identifica vitória, empate e derrota do Vasco sem inferir placar ausente", () => {
+  const vascoHome = { ...game(1, "2026-08-01T20:00:00Z", 2), homeTeam: { name: "Vasco da Gama" }, awayTeam: { name: "Santos" } };
+  assert.deepEqual(resultOutcome({ ...vascoHome, score: { home: 2, away: 0 } }), { key: "victory", label: "Vitória do Vasco" });
+  assert.deepEqual(resultOutcome({ ...vascoHome, score: { home: 1, away: 1 } }), { key: "draw", label: "Empate" });
+  assert.deepEqual(resultOutcome({ ...vascoHome, score: { home: 0, away: 1 } }), { key: "defeat", label: "Derrota do Vasco" });
+  assert.equal(resultOutcome({ ...vascoHome, score: { home: null, away: null } }).key, "unknown");
 });

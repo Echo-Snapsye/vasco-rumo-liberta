@@ -37,6 +37,13 @@ function marketItem(item) {
   return `<article class="news-market-item"><span class="news-market-stage stage-${stageClass}">${esc(item.market.stage)}</span><a href="${esc(newsArticlePath(item))}">${esc(item.title)}</a><small>${esc(item.source)} · ${esc(formatDate(item.publishedAt))}</small></article>`;
 }
 
+function marketStageMarkup(item) {
+  if (!item?.market?.stage) return "";
+  const stage = item.market.stage;
+  const stageClass = stage === "Rumor" ? "rumor" : stage === "Negociação" ? "negotiation" : stage === "Anunciado pela fonte" ? "reported" : "source";
+  return `<span class="news-market-stage stage-${stageClass} news-latest-market-stage">${esc(stage)}</span>`;
+}
+
 export function renderNewsArticle(item, error = "") {
   if (!item) return `<section class="news-article-unavailable"><p class="eyebrow">${error ? "PORTAL INDISPONÍVEL" : "NOTÍCIA INDISPONÍVEL"}</p><h2>${error ? "Não foi possível carregar esta notícia." : "Esta notícia não está mais no feed."}</h2><p>${error ? esc(error) : "O link pode ter expirado ou a fonte pode ter removido a publicação. Volte ao portal para ver as notícias disponíveis."}</p>${error ? '<button class="news-retry-button" type="button" data-news-article-retry>Tentar novamente</button>' : ""}<a class="news-back-link" href="/#news-view">← Voltar ao portal de notícias</a></section>`;
   const published = formatLatestTime(item.publishedAt);
@@ -75,7 +82,7 @@ export function renderNewsPortal(payload, selectedCategory = "Todas") {
   const latestMarkup = latest.length
     ? latest.map(item => {
       const published = formatLatestTime(item.publishedAt);
-      return `<article class="news-latest-item">${imageMarkup(item, "news-latest-image")}<time datetime="${esc(item.publishedAt)}"><strong>${esc(published.time)}</strong><small>${esc(published.date)}</small></time><div class="news-latest-copy"><span class="news-category-label">${esc(item.category)}</span><h3><a href="${esc(newsArticlePath(item))}">${esc(item.title)}</a></h3><span class="news-latest-source">${esc(item.source)} · ${sourceLink(item)}</span></div></article>`;
+      return `<article class="news-latest-item">${imageMarkup(item, "news-latest-image")}<time datetime="${esc(item.publishedAt)}"><strong>${esc(published.time)}</strong><small>${esc(published.date)}</small></time><div class="news-latest-copy"><span class="news-category-label">${esc(item.category)}</span>${marketStageMarkup(item)}<h3><a href="${esc(newsArticlePath(item))}">${esc(item.title)}</a></h3><span class="news-latest-source">${esc(item.source)} · ${sourceLink(item)}</span></div></article>`;
     }).join("")
     : `<p class="news-empty-inline">${filtered.length > 1 ? "Você chegou ao fim das notícias desta categoria." : "Nenhuma outra notícia disponível nesta categoria."}</p>`;
 

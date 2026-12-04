@@ -1,12 +1,12 @@
-import { buildScenarioPage } from "/scenario-engine.js";
+import { buildScenarioPage } from "/scenario-engine.js?v=projected-position-1";
 import { buildZoneLegend, getFormResults, getZoneInfo } from "/standings-ui.js?v=zone-form-fix-1";
 import { formatMatchClock, matchClockId, normalizeMatchStatus, syncMatchClock } from "/match-clock.js?v=match-clock-1";
 import { renderLineupDetails } from "/lineup-ui.js?v=lineups-1";
-import { renderNewsPortal, renderNewsArticle, formatNewsDate, renderHomeNewsHighlights } from "/news-ui.js?v=news-article-1";
+import { renderNewsPortal, renderNewsArticle, formatNewsDate, renderHomeNewsHighlights } from "/news-ui.js?v=news-article-2";
 import { findNewsArticle, newsSlugFromPath } from "/news-route.js?v=article-1";
-import { PLAYER_RANKINGS, renderRanking, renderSquad, renderPlayerProfile, collectComparablePlayers, renderComparator, renderComparison, filterPlayerRows } from "/statistics-ui.js?v=player-history-1";
-import { renderVascoHistory } from "/vasco-history.js?v=history-titles-2";
-import { groupResults, formatResultDate, formatResultTime } from "/results-ui.js?v=results-groups-1";
+import { PLAYER_RANKINGS, renderRanking, renderSquad, renderPlayerProfile, collectComparablePlayers, renderComparator, renderComparison, filterPlayerRows, positionLabel } from "/statistics-ui.js?v=player-history-2";
+import { renderVascoHistory } from "/vasco-history.js?v=history-titles-3";
+import { groupResults, formatResultDate, formatResultTime, resultOutcome } from "/results-ui.js?v=results-groups-2";
 import { summarizeVascoStandings, findVascoNextMatch, renderHomeNextMatch, renderHomeRecentResults } from "/home-ui.js?v=portal-home-1";
 
 const $ = id => document.getElementById(id);
@@ -172,7 +172,8 @@ function renderResults() {
       ? `${group.matches.length} partidas · temporada ${esc(state.season)}`
       : `${group.matches.length} partidas${group.round == null ? "" : ` · rodada ${group.round}`}`;
     const opened = openResultGroups.has(group.key) ? openResultGroups.get(group.key) : index === 0;
-    return `<details class="result-group" data-group-key="${esc(group.key)}" ${opened ? "open" : ""}><summary><span>${esc(label)}</span><small>${sublabel}</small></summary><div class="result-group-matches">${group.matches.map(match => `<div class="result-match"><div class="result-match-meta"><span>${match.round == null ? "Rodada não informada" : `Rodada ${esc(match.round)}`}</span><time datetime="${esc(match.kickoff || "")}">${esc(formatResultTime(match.kickoff))} BRT</time></div>${matchCardMarkup(match)}</div>`).join("")}</div></details>`;
+    const single = group.matches.length === 1;
+    return `<details class="result-group" data-group-key="${esc(group.key)}" ${opened ? "open" : ""}><summary><span>${esc(label)}</span><small>${sublabel}</small></summary><div class="result-group-matches${single ? " single-match" : ""}">${group.matches.map(match => { const outcome = resultOutcome(match); return `<div class="result-match result-${esc(outcome.key)}"><div class="result-match-meta"><span>${match.round == null ? "Rodada não informada" : `Rodada ${esc(match.round)}`}</span><time datetime="${esc(match.kickoff || "")}">${esc(formatResultTime(match.kickoff))} BRT</time></div><span class="result-outcome-badge">${esc(outcome.label)}</span>${matchCardMarkup(match)}</div>`; }).join("")}</div></details>`;
   }).join("");
   bindLineupControls(target);
   $("results-date").textContent = `${groups.reduce((sum,group) => sum + group.matches.length,0)} partidas encerradas · temporada ${state.season} · cache da API de 12 horas`;
@@ -314,6 +315,7 @@ function renderScenarios() {
     $("scenario-summary").textContent = matrix.error;
     $("scenarios").innerHTML = `<div class="loading">${esc(matrix.error)}</div>`;
     $("scenario-pagination").hidden = true;
+    $("scenario-legend").hidden = true;
     return;
   }
 
@@ -332,9 +334,10 @@ function renderScenarios() {
     return `<span class="scenario-result ${home ? "win" : "lose"}">${esc(label)}${isVasco ? " · Vasco" : ""}</span>`;
   };
   const positionCell = result => `<td><span class="scenario-position${result.uncertain ? " uncertain" : ""}">${esc(result.label)}</span></td>`;
-  const body = matrix.rows.map(scenario => `<tr>${scenario.outcomes.map((outcome, index) => `<td>${outcomeCell(outcome, matrix.matches[index])}</td>`).join("")}${positionCell(scenario.seventh)}${positionCell(scenario.eighth)}</tr>`).join("");
+  const body = matrix.rows.map(scenario => `<tr>${scenario.outcomes.map((outcome, index) => `<td>${outcomeCell(outcome, matrix.matches[index])}</td>`).join("")}${positionCell(scenario.vascoPosition)}${positionCell(scenario.seventh)}${positionCell(scenario.eighth)}</tr>`).join("");
   $("scenario-summary").innerHTML = `<strong>${matrix.total.toLocaleString("pt-BR")} combinações</strong> · ${esc(roundLabel)} · ${matrix.matches.length} jogos com impacto · resultados recalculados no navegador`;
-  $("scenarios").innerHTML = `<table class="scenario-table"><thead><tr>${columns}<th class="rank-head">7º<small>posição projetada</small></th><th class="rank-head second">8º<small>posição projetada</small></th></tr></thead><tbody>${body}</tbody></table>`;
+  $("scenarios").innerHTML = `<table class="scenario-table"><thead><tr>${columns}<th class="rank-head vasco-rank-head">Vasco<small>posição projetada</small></th><th class="rank-head">7º<small>zona projetada</small></th><th class="rank-head second">8º<small>posição projetada</small></th></tr></thead><tbody>${body}</tbody></table>`;
+  $("scenario-legend").hidden = false;
   const pagination = $("scenario-pagination");
   pagination.hidden = matrix.pageCount <= 1;
   $("scenario-prev").disabled = matrix.page <= 1;
@@ -421,7 +424,7 @@ async function loadNewsArticle(slug) {
     const item = findNewsArticle(payload.data, slug);
     content.innerHTML = renderNewsArticle(item);
     if (item) {
-      document.title = `${item.title} | Vasco: Rumo à Libertadores`;
+      document.title = `${item.title} | VASCO EM FOCO`;
       document.querySelector('meta[name="description"]').content = item.description || `${item.title} — notícia do Vasco, publicada por ${item.source || "ge"}.`;
       bindNewsImages(content);
     }
@@ -473,7 +476,7 @@ function prepareStatisticsFilters(key, entry) {
   const teams = [...new Set(activeStatisticsRows.map(row => playerTeamText(key === "squad" ? { team: row.team } : row)).filter(Boolean))].sort((a,b) => a.localeCompare(b,"pt-BR"));
   const positions = [...new Set(activeStatisticsRows.map(row => positionText(key === "squad" ? row : row?.player)).filter(Boolean))].sort();
   $("stats-filter-team").innerHTML = '<option value="">Todos os clubes</option>' + teams.map(value => `<option value="${esc(value)}">${esc(value)}</option>`).join("");
-  $("stats-filter-position").innerHTML = '<option value="">Todas as posições</option>' + positions.map(value => `<option value="${esc(value)}">${esc(value)}</option>`).join("");
+  $("stats-filter-position").innerHTML = '<option value="">Todas as posições</option>' + positions.map(value => `<option value="${esc(value)}">${esc(positionLabel(value))}</option>`).join("");
   $("stats-filter-name").value = "";
   renderFilteredStatistics();
 }
@@ -559,7 +562,7 @@ async function loadPlayerProfile(id) {
     bindStatisticsImages(content);
     const name = payload?.data?.player?.name || payload?.data?.name || payload?.player?.name;
     if (name) {
-      document.title = `${name} | Vasco: Rumo à Libertadores`;
+      document.title = `${name} | VASCO EM FOCO`;
       document.querySelector('meta[name="description"]').content = `Perfil e estatísticas de ${name} na temporada 2026.`;
     }
   } catch (error) {

@@ -80,3 +80,21 @@ export function formatResultTime(kickoff) {
     ? new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: TIMEZONE }).format(timestamp)
     : "Horário não informado";
 }
+
+export function resultOutcome(match) {
+  const rawHome = match?.score?.home;
+  const rawAway = match?.score?.away;
+  if (rawHome == null || rawAway == null || rawHome === "" || rawAway === "") return { key: "unknown", label: "Resultado indisponível" };
+  const home = Number(rawHome);
+  const away = Number(rawAway);
+  if (!Number.isFinite(home) || !Number.isFinite(away)) return { key: "unknown", label: "Resultado indisponível" };
+  const homeTeam = match?.homeTeam || match?.home_team || {};
+  const awayTeam = match?.awayTeam || match?.away_team || {};
+  const vascoHome = /vasco/i.test(String(homeTeam.name || homeTeam.shortName || ""));
+  const vascoAway = /vasco/i.test(String(awayTeam.name || awayTeam.shortName || ""));
+  if (home === away) return { key: "draw", label: "Empate" };
+  const vascoWon = vascoHome ? home > away : vascoAway ? away > home : null;
+  if (vascoWon === true) return { key: "victory", label: "Vitória do Vasco" };
+  if (vascoWon === false) return { key: "defeat", label: "Derrota do Vasco" };
+  return { key: home > away ? "home-win" : "away-win", label: `${homeTeam.name || "Mandante"} venceu` };
+}

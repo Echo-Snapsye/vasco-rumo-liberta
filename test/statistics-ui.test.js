@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PLAYER_RANKINGS, renderRanking, renderSquad, renderPlayerProfile, collectComparablePlayers, renderComparator, renderComparison, filterPlayerRows } from "../public/statistics-ui.js";
+import { PLAYER_RANKINGS, renderRanking, renderSquad, renderPlayerProfile, collectComparablePlayers, renderComparator, renderComparison, filterPlayerRows, positionLabel } from "../public/statistics-ui.js";
 
 const rankingDefinition = PLAYER_RANKINGS.find(item => item.key === "scorers");
 
@@ -87,16 +87,36 @@ test("filtros combinam nome, clube e posição sem modificar nem completar os da
 
 test("comparador usa somente dados carregados da temporada 2026 e compara campos comuns", () => {
   const entries = [{ payload: { meta: { season: "2026" }, data: [
-    { player: { id: 1, name: "Um" }, team: { name: "A" }, stats: { goals: 8, assists: 2, expectedGoals: null } },
-    { player: { id: 2, name: "Dois" }, team: { name: "B" }, stats: { goals: 5, assists: 2 } },
+    { player: { id: 1, name: "Um", detailedPosition: "ST" }, team: { name: "A" }, stats: { goals: 8, assists: 2, expectedGoals: null } },
+    { player: { id: 2, name: "Dois", detailedPosition: "RW" }, team: { name: "B" }, stats: { goals: 5, assists: 2 } },
   ] } }, { payload: { meta: { season: "2026" }, data: [{ id: 1, name: "Um", detailedPosition: "ST", age: 22, shirtNumber: 9, nationality: { name: "Brasil" }, team: { name: "A" } }] } }, { payload: { meta: { season: "2025" }, data: [{ player: { id: 3, name: "Antigo" }, stats: { goals: 99 } }] } }];
   const players = collectComparablePlayers(entries);
   assert.equal(players.length, 2);
   assert.match(renderComparator(players), /compare-player-a/);
   const html = renderComparison(players, 1, 2);
   assert.match(html, /3 para Um/);
-  assert.match(html, /ST/);
+  assert.match(html, /Centroavante/);
   assert.match(html, /Assistências/);
   assert.doesNotMatch(html, /xG/);
   assert.match(renderComparison(players, 1, 1), /Escolha dois jogadores/);
+});
+
+test("comparador omite defesas quando compara atleta de linha com goleiro", () => {
+  const entries = [{ payload: { meta: { season: "2026" }, data: [
+    { player: { id: 10, name: "Atacante", detailedPosition: "ST" }, team: { name: "A" }, stats: { goals: 4, saves: 9, appearances: 10, yellowCards: 2 } },
+    { player: { id: 11, name: "Goleiro", detailedPosition: "GK" }, team: { name: "B" }, stats: { goals: 0, saves: 20, appearances: 10, yellowCards: 1 } },
+  ] } }];
+  const players = collectComparablePlayers(entries);
+  const html = renderComparison(players, 10, 11);
+  assert.match(html, /Jogos/);
+  assert.match(html, /Amarelos/);
+  assert.doesNotMatch(html, /Defesas/);
+  assert.doesNotMatch(html, /Finalizações/);
+});
+
+test("códigos e grupos de posição têm rótulos em português", () => {
+  assert.equal(positionLabel("GK"), "Goleiro");
+  assert.equal(positionLabel("DF"), "Defensor");
+  assert.equal(positionLabel("midfielder"), "Meio-campista");
+  assert.equal(positionLabel("ST"), "Centroavante");
 });
