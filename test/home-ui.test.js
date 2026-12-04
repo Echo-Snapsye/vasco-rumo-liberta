@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { summarizeVascoStandings, getCompetitionProjection, findVascoNextMatch, selectVascoRecentResults, renderHomeNextMatch, renderHomeRecentResults } from "../public/home-ui.js";
 
 const fixture = (id, kickoff, home, away, extra = {}) => ({
@@ -35,6 +36,30 @@ test("projeção da competição acompanha as cinco faixas de posição configur
   assert.equal(getCompetitionProjection(0), null);
   assert.equal(getCompetitionProjection(21), null);
   assert.equal(getCompetitionProjection(null), null);
+});
+
+test("resumo encontra o Vasco em 9º e projeta a Copa Sul-Americana", () => {
+  const summary = summarizeVascoStandings({ data: [
+    { position: 9, points: 53, zone: "copa-sudamericana", team: { id: 1, name: "Vasco da Gama" } },
+  ] });
+  assert.equal(summary.position, 9);
+  assert.equal(summary.competition, "Copa Sul-Americana");
+  assert.equal(summary.positionRange, "8º–13º");
+});
+
+test("página invalida cache dos módulos e atualiza o card após carregar a classificação", async () => {
+  const [html, script] = await Promise.all([
+    readFile(new URL("../public/index.html", import.meta.url), "utf8"),
+    readFile(new URL("../public/script.js", import.meta.url), "utf8"),
+  ]);
+  assert.match(html, /script\.js\?v=projection-card-4/);
+  assert.match(script, /from \"\/home-ui\.js\?v=projection-card-4\"/);
+  assert.match(script, /const rows = dataRows\(state\.standings\)/);
+  assert.match(script, /summarizeVascoStandings\(\{ data: rows \}\)/);
+  const loadStart = script.indexOf("async function loadInitial()");
+  const renderAt = script.indexOf("  renderAll();", loadStart);
+  const allSettledAt = script.indexOf("await Promise.allSettled([", loadStart);
+  assert.ok(loadStart >= 0 && allSettledAt > loadStart && renderAt > allSettledAt);
 });
 
 test("resumo não inventa corte continental quando zona não vem da API", () => {

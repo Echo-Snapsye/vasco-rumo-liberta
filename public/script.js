@@ -7,7 +7,7 @@ import { findNewsArticle, newsSlugFromPath } from "/news-route.js?v=article-1";
 import { PLAYER_RANKINGS, renderRanking, renderSquad, renderPlayerProfile, collectComparablePlayers, renderComparator, renderComparison, filterPlayerRows, positionLabel } from "/statistics-ui.js?v=player-history-2";
 import { renderVascoHistory } from "/vasco-history.js?v=history-titles-3";
 import { groupResults, formatResultDate, formatResultTime, resultOutcome } from "/results-ui.js?v=results-groups-2";
-import { summarizeVascoStandings, findVascoNextMatch, renderHomeNextMatch, renderHomeRecentResults } from "/home-ui.js?v=portal-home-1";
+import { summarizeVascoStandings, findVascoNextMatch, renderHomeNextMatch, renderHomeRecentResults } from "/home-ui.js?v=projection-card-4";
 
 const $ = id => document.getElementById(id);
 const newsStorySlug = newsSlugFromPath(location.pathname);

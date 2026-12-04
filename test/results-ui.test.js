@@ -48,7 +48,7 @@ test("HTML oferece os controles de agrupamento e descreve o arquivo da temporada
   assert.match(html, /data-results-mode="date"/);
   assert.match(html, /data-results-mode="round"/);
   assert.match(html, /Todos os jogos finalizados que a API disponibiliza para a temporada atual/);
-  assert.match(html, /script\.js\?v=final-visual-fixes-3/);
+  assert.match(html, /script\.js\?v=projection-card-4/);
 });
 
 test("resultado identifica vitória, empate e derrota do Vasco sem inferir placar ausente", () => {
