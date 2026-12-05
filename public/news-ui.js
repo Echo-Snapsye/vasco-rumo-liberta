@@ -32,9 +32,45 @@ function imageMarkup(item, className) {
   return `<img class="${className}" src="${esc(item.imageUrl)}" alt="${esc(item.title)}" loading="lazy" referrerpolicy="no-referrer" data-news-image>`;
 }
 
-function marketItem(item) {
-  const stageClass = item.market.stage === "Rumor" ? "rumor" : item.market.stage === "Negociação" ? "negotiation" : item.market.stage === "Anunciado pela fonte" ? "reported" : "source";
-  return `<article class="news-market-item"><span class="news-market-stage stage-${stageClass}">${esc(item.market.stage)}</span><a href="${esc(newsArticlePath(item))}">${esc(item.title)}</a><small>${esc(item.source)} · ${esc(formatDate(item.publishedAt))}</small></article>`;
+const marketStagePriority = { "Rumor": 1, "Notícia da fonte": 2, "Negociação": 3, "Anunciado pela fonte": 4 };
+
+function sourcesNotAlreadyIncluded(sources, item) {
+  const key = item.id || item.url || item.title;
+  return !sources.some(source => (source.id || source.url || source.title) === key);
+}
+
+function collectMarketMovements(items) {
+  const grouped = new Map();
+  for (const item of items) {
+    if (!["Mercado da bola", "Profissional"].includes(item.category)) continue;
+    const movements = Array.isArray(item.marketMovements) && item.marketMovements.length
+      ? item.marketMovements
+      : item.market ? [{ ...item.market, player: item.market.player || null, type: item.market.type || "" }] : [];
+    for (const movement of movements) {
+      if (!["arrival", "departure", "renewal", "negotiation"].includes(movement.direction)) continue;
+      const playerKey = String(movement.player || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      const identity = playerKey ? "player:" + playerKey + ":" + movement.direction : "story:" + (item.id || item.url || item.title);
+      const existing = grouped.get(identity);
+      if (!existing) {
+        grouped.set(identity, { item, movement: { ...movement }, sources: [item] });
+        continue;
+      }
+      if (sourcesNotAlreadyIncluded(existing.sources, item)) existing.sources.push(item);
+      if ((marketStagePriority[movement.stage] || 0) > (marketStagePriority[existing.movement.stage] || 0)) {
+        existing.movement.stage = movement.stage;
+      }
+      if (!existing.movement.type && movement.type) existing.movement.type = movement.type;
+    }
+  }
+  return [...grouped.values()];
+}
+
+function marketItem(entry) {
+  const { item, movement, sources } = entry;
+  const stage = movement.stage || "Notícia da fonte";
+  const stageClass = stage === "Rumor" ? "rumor" : stage === "Negociação" ? "negotiation" : stage === "Anunciado pela fonte" ? "reported" : "source";
+  const related = sources.slice(1).map(source => `<small class="news-market-related"><a href="${esc(newsArticlePath(source))}">${esc(source.source || "ge")} · ${esc(source.title)}</a></small>`).join("");
+  return `<article class="news-market-item"><span class="news-market-stage stage-${stageClass}">${esc(stage)}</span>${movement.player ? `<strong class="news-market-player">${esc(movement.player)}</strong>` : ""}${movement.type ? `<small class="news-market-type">${esc(movement.type)}</small>` : ""}<a href="${esc(newsArticlePath(item))}">${esc(item.title)}</a><small>${esc(item.source)} · ${esc(formatDate(item.publishedAt))}</small>${related}</article>`;
 }
 
 function marketStageMarkup(item) {
@@ -63,9 +99,10 @@ export function renderNewsPortal(payload, selectedCategory = "Todas") {
   const [lead, ...following] = filtered;
   const secondary = following.slice(0, 4);
   const latest = following.slice(4, 24);
-  const marketNews = filtered.filter(item => item.category === "Mercado da bola");
-  const arrivals = marketNews.filter(item => item.market?.direction === "arrival").slice(0, 6);
-  const departures = marketNews.filter(item => item.market?.direction === "departure").slice(0, 6);
+  const marketMovements = collectMarketMovements(filtered);
+  const arrivals = marketMovements.filter(entry => entry.movement.direction === "arrival").slice(0, 6);
+  const departures = marketMovements.filter(entry => entry.movement.direction === "departure").slice(0, 6);
+  const negotiations = marketMovements.filter(entry => ["renewal", "negotiation"].includes(entry.movement.direction)).slice(0, 6);
 
   const categoryButtons = ["Todas", ...categories].map(category => {
     const count = category === "Todas" ? all.length : all.filter(item => item.category === category).length;
@@ -87,7 +124,7 @@ export function renderNewsPortal(payload, selectedCategory = "Todas") {
     }).join("")
     : `<p class="news-empty-inline">${filtered.length > 1 ? "Você chegou ao fim das notícias desta categoria." : "Nenhuma outra notícia disponível nesta categoria."}</p>`;
 
-  const marketMarkup = `<section class="news-market-column"><div class="news-market-panel arrivals-panel"><p class="eyebrow">MERCADO DA BOLA</p><h3><span aria-hidden="true">↗</span> Chegadas</h3>${arrivals.length ? arrivals.map(marketItem).join("") : '<p class="news-empty-inline">Nenhuma notícia de chegada identificada no feed.</p>'}</div><div class="news-market-panel departures-panel"><p class="eyebrow">JANELA DO VASCO</p><h3><span aria-hidden="true">↘</span> Saídas</h3>${departures.length ? departures.map(marketItem).join("") : '<p class="news-empty-inline">Nenhuma notícia de saída identificada no feed.</p>'}</div></section>`;
+  const marketMarkup = `<section class="news-market-column"><div class="news-market-panel arrivals-panel"><p class="eyebrow">MERCADO DA BOLA</p><h3><span aria-hidden="true">↗</span> Chegadas</h3>${arrivals.length ? arrivals.map(marketItem).join("") : '<p class="news-empty-inline">Nenhuma notícia de chegada identificada no feed.</p>'}</div><div class="news-market-panel departures-panel"><p class="eyebrow">JANELA DO VASCO</p><h3><span aria-hidden="true">↘</span> Saídas</h3>${departures.length ? departures.map(marketItem).join("") : '<p class="news-empty-inline">Nenhuma notícia de saída identificada no feed.</p>'}</div><div class="news-market-panel negotiations-panel"><p class="eyebrow">MERCADO DA BOLA</p><h3><span aria-hidden="true">↔</span> Negociações</h3>${negotiations.length ? negotiations.map(marketItem).join("") : '<p class="news-empty-inline">Nenhuma negociação identificada no feed.</p>'}</div></section>`;
 
   return `<div class="news-category-bar" aria-label="Categorias de notícias">${categoryButtons}</div><div class="news-layout"><div class="news-main-column">${leadMarkup}${secondaryMarkup}<section class="news-latest-panel"><div class="news-subhead"><p class="eyebrow">ACOMPANHE</p><h3>Últimas notícias</h3></div>${latestMarkup}</section></div>${marketMarkup}</div>`;
 }
