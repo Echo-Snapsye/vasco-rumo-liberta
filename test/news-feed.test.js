@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   classifyMarket,
   classifyNewsCategory,
+  extractMarketPlayer,
   extractOgImage,
   extractRssImage,
   isVascoNews,
@@ -313,4 +314,27 @@ test("listas estruturadas não extraem jogadores das categorias de base ou do fu
   const xml = '<?xml version="1.0"?><rss version="2.0"><channel><title>ge Vasco</title><item><title>' + title + '</title><link>https://ge.globo.com/futebol/times/vasco/noticia/lista-segura.ghtml</link><pubDate>Fri, 04 Dec 2026 16:34:06 -0000</pubDate><description><![CDATA[' + description + ']]></description></item></channel></rss>';
   const parsed = await parseNewsFeed(xml);
   assert.deepEqual(parsed.data[0].marketMovements, []);
+});
+
+test("extração de jogadores reconhece as duas notícias de saída de Daniel e rejeita conectivos", async () => {
+  const titles = [
+    "Daniel Fuzato não permanece para 2027, e Vasco traça perfil por novo goleiro no mercado",
+    "Vasco traça perfil por novo goleiro após saída de Daniel Fuzato",
+    "Com negociação travada, Jair fica distante de renovação com o Vasco e recebe sondagens",
+  ];
+  const items = titles.map((title, index) =>
+    "<item><title>" + title + "</title><link>https://ge.globo.com/futebol/times/vasco/noticia/player-name-" + index + ".ghtml</link><pubDate>Fri, 04 Dec 2026 12:0" + index + ":00 -0000</pubDate><description>Resumo.</description></item>",
+  ).join("");
+  const parsed = await parseNewsFeed('<?xml version="1.0"?><rss version="2.0"><channel><title>ge Vasco</title>' + items + "</channel></rss>");
+  const byTitle = new Map(parsed.data.map(item => [item.title, item]));
+  for (const title of titles.slice(0, 2)) {
+    const movement = byTitle.get(title).marketMovements[0];
+    assert.equal(movement.player, "Daniel Fuzato");
+    assert.equal(movement.direction, "departure");
+  }
+  const Jair = byTitle.get(titles[2]).marketMovements[0];
+  assert.equal(Jair.player, "Jair");
+  assert.equal(Jair.direction, "renewal");
+  assert.notEqual(Jair.player, "o Vasco e");
+  assert.equal(extractMarketPlayer("Renova com o Vasco e busca um goleiro"), null);
 });

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { renderNewsPortal } from "../public/news-ui.js";
+import { newsArticlePath } from "../public/news-route.js";
 
 const fixture = (slug, title, category, direction, player = null, stage = "Negociação") => ({
   id: `https://ge.globo.com/futebol/times/vasco/noticia/${slug}`,
@@ -72,4 +73,45 @@ test("três painéis separam chegadas, saídas e negociações, deduplicam jogad
   const professionalFilter = sidebar(renderNewsPortal({ data: [market, sameMove, exit, renewal, stay, base, women, roundup] }, "Profissional"));
   assert.match(professionalFilter, /Tchê Tchê/);
   assert.doesNotMatch(professionalFilter, /Cuiabano|Mateus Carvalho/);
+});
+
+test("os painéis consolidam nomes equivalentes, rejeitam nomes inválidos e mantêm direção e estágio em todos os filtros", () => {
+  const broadCarlos = fixture("carlos-broad", "Grêmio Carlos Vinícius chega ao Vasco após a Copa", "Mercado da bola", "arrival", "Grêmio Carlos Vinícius", "Notícia da fonte");
+  const clearCarlos = fixture("carlos-clear", "Carlos Vinícius confirma acerto com o Vasco", "Mercado da bola", "arrival", "Carlos Vinícius", "Anunciado pela fonte");
+  const danielNamed = fixture("daniel-named", "Daniel Fuzato não permanece para 2027", "Mercado da bola", "departure", "Daniel Fuzato", "Notícia da fonte");
+  const danielSecondSource = fixture("daniel-second", "Vasco traça perfil após saída de Daniel Fuzato", "Mercado da bola", "departure", "Daniel Fuzato", "Rumor");
+  const tcheProfessional = fixture("tche-professional", "Tchê Tchê deve deixar o Vasco", "Profissional", "departure", "Tchê Tchê", "Rumor");
+  const tcheRoundup = fixture("tche-roundup", "Movimentações do Vasco: Tchê Tchê pode sair", "Mercado da bola", null);
+  tcheRoundup.marketMovements = [{ direction: "departure", stage: "Notícia da fonte", player: "Tchê Tchê", type: "Saída" }];
+  const malformed = fixture("malformed", "Renovação do elenco", "Mercado da bola", null);
+  malformed.marketMovements = [{ direction: "renewal", stage: "Negociação", player: "o Vasco e", type: "Tratativa" }];
+  const data = [broadCarlos, clearCarlos, danielNamed, danielSecondSource, tcheProfessional, tcheRoundup, malformed];
+  const sidebar = html => html.slice(html.indexOf('<section class="news-market-column">'));
+  const all = sidebar(renderNewsPortal({ data }, "Todas"));
+  const arrivals = all.slice(all.indexOf("arrivals-panel"), all.indexOf("departures-panel"));
+  const departures = all.slice(all.indexOf("departures-panel"), all.indexOf("negotiations-panel"));
+
+  assert.equal((arrivals.match(/class="news-market-item"/g) || []).length, 1);
+  assert.match(arrivals, /news-market-player">Carlos Vinícius/);
+  assert.match(arrivals, /Carlos Vinícius confirma acerto com o Vasco/);
+  assert.match(arrivals, /news-market-related/);
+  assert.match(arrivals, /Grêmio Carlos Vinícius chega ao Vasco/);
+  assert.ok(arrivals.includes('href="' + newsArticlePath(broadCarlos) + '"'), "mantém o link da primeira fonte");
+  assert.ok(arrivals.includes('href="' + newsArticlePath(clearCarlos) + '"'), "mantém o link da segunda fonte");
+  assert.equal((departures.match(/class="news-market-item"/g) || []).length, 2);
+  assert.match(departures, /Daniel Fuzato/);
+  assert.doesNotMatch(departures, /news-market-player">o Vasco e/);
+  assert.match(departures, /news-market-stage stage-rumor">Rumor/);
+  assert.doesNotMatch(arrivals, /Tchê Tchê/);
+  assert.doesNotMatch(all.slice(all.indexOf("negotiations-panel")), /Tchê Tchê/);
+  assert.doesNotMatch(all, /news-market-player">o Vasco e/);
+
+  const professional = sidebar(renderNewsPortal({ data }, "Profissional"));
+  assert.equal((professional.match(/class="news-market-item"/g) || []).length, 1);
+  assert.match(professional, /news-market-stage stage-rumor">Rumor/);
+  assert.match(professional, /Tchê Tchê/);
+  const allTcheCard = departures.split('<article class="news-market-item">').find(card => card.includes("Tchê Tchê")) || "";
+  const professionalTcheCard = professional.split('<article class="news-market-item">').find(card => card.includes("Tchê Tchê")) || "";
+  assert.match(allTcheCard, /stage-rumor/);
+  assert.match(professionalTcheCard, /stage-rumor/);
 });

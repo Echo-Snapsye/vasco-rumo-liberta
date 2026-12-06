@@ -123,11 +123,12 @@ function hasSpecificMarketSubject(text) {
   const incoming = /\b(?:proposta por [a-z]{3,}|acerto com o vasco|chega ao vasco|aguardado no vasco|retorno ao vasco|volta ao vasco)\b/;
   const loanOut = /\b(?:empresta|emprestimo de|oficializa emprestimo)\b.{0,65}\b(?:ao|para) [a-z]{3,}\b/;
   const monitoring = /\bvasco\b.{0,45}\b(?:monitora|observa)\b.{0,90}\b(?:nomes?|jogadores?|atacante|zagueiro|lateral|goleiro|meia|volante|meio campo)\b/;
+  const profileAfterDeparture = /\bvasco\b.{0,120}\b(?:perfil|busca|procura)\b.{0,100}\b(?:apos )?saida de\b/;
 
   return NEWS_CATEGORY_PATTERNS.market.test(text)
     && (broadWindow.test(text) || vascoAction.test(text) || playerExit.test(text)
       || departure.test(text) || renewal.test(text) || negotiatedStay.test(text)
-      || incoming.test(text) || loanOut.test(text) || monitoring.test(text));
+      || incoming.test(text) || loanOut.test(text) || monitoring.test(text) || profileAfterDeparture.test(text));
 }
 
 function categoryEvidence(text) {
@@ -199,19 +200,26 @@ export function classifyMarket(title, description = "") {
   return { direction: arrival ? "arrival" : "departure", stage };
 }
 
-function extractMarketPlayer(title) {
+export function extractMarketPlayer(title) {
   const token = "[A-ZÀ-ÖØ-Þ][\\p{L}'’-]*";
   const person = "(" + token + "(?:\\s+" + token + "){0,2})";
+  const functionWords = new Set(["a", "as", "ao", "aos", "com", "da", "das", "de", "do", "dos", "e", "em", "na", "nas", "no", "nos", "o", "os", "para", "pela", "pelo", "por", "um", "uma", "vasco"]);
   const patterns = [
     new RegExp("\\bVasco,\\s*" + person + "(?=\\s+(?:revela|confirma|deseja|quer|fala|avalia))", "u"),
-    new RegExp("\\b(?:renova.{0,4} com|negocia.{0,5} com)\\s+" + person + "(?=\\s|$)", "iu"),
+    new RegExp(",\\s*" + person + "(?=\\s+(?:[Ff]ica|[Dd]eve|[Nn]ão|[Nn]ao|[Ee]stá|[Ee]sta))", "u"),
+    new RegExp("\\b(?:sa[ií]da|adeus|despedida) de\\s+" + person + "(?=\\s|$|[,;])", "u"),
+    new RegExp("\\b(?:renova.{0,4} com|[Nn]egocia.{0,5} com)\\s+" + person + "(?=\\s|$)", "u"),
     new RegExp("^[Dd]e sa[ií]da do [^,]+,\\s*" + person + "(?=\\s+(?:e|é|eh|aguardado|sera|vai))", "u"),
-    new RegExp("^" + person + "(?=\\s+(?:confirma|fica|nao|revela|eh|esta|deve|volta))", "iu"),
+    new RegExp("^" + person + "(?=\\s+(?:[Cc]onfirma|[Ff]ica|[Nn]ão|[Nn]ao|[Rr]evela|[Éé]|[Ee]h|[Ee]sta|[Dd]eve|[Vv]olta))", "u"),
   ];
   const raw = String(title || "");
   for (const pattern of patterns) {
     const match = raw.match(pattern);
-    if (match) return match[1].trim();
+    if (!match) continue;
+    const candidate = match[1].trim();
+    const nameWords = candidate.split(/\s+/).map(normalizeNewsText);
+    if (functionWords.has(nameWords[0]) || functionWords.has(nameWords[nameWords.length - 1])) continue;
+    return candidate;
   }
   return null;
 }

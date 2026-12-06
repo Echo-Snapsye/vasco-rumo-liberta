@@ -32,11 +32,33 @@ function imageMarkup(item, className) {
   return `<img class="${className}" src="${esc(item.imageUrl)}" alt="${esc(item.title)}" loading="lazy" referrerpolicy="no-referrer" data-news-image>`;
 }
 
-const marketStagePriority = { "Rumor": 1, "Notícia da fonte": 2, "Negociação": 3, "Anunciado pela fonte": 4 };
+const marketStagePriority = { "Notícia da fonte": 1, "Rumor": 2, "Negociação": 3, "Anunciado pela fonte": 4 };
 
 function sourcesNotAlreadyIncluded(sources, item) {
   const key = item.id || item.url || item.title;
   return !sources.some(source => (source.id || source.url || source.title) === key);
+}
+
+function marketPlayerWords(value) {
+  return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(/\s+/).filter(Boolean);
+}
+
+function validMarketPlayer(value) {
+  const words = marketPlayerWords(value);
+  const functionWords = new Set(["a", "as", "ao", "aos", "com", "da", "das", "de", "do", "dos", "e", "em", "na", "nas", "no", "nos", "o", "os", "para", "pela", "pelo", "por", "um", "uma", "vasco"]);
+  return words.length > 0 && !functionWords.has(words[0]) && !functionWords.has(words[words.length - 1]);
+}
+
+function sameMarketPlayer(left, right) {
+  const a = marketPlayerWords(left);
+  const b = marketPlayerWords(right);
+  if (!a.length || !b.length) return false;
+  if (a.join(" ") === b.join(" ")) return true;
+  const longer = a.length > b.length ? a : b;
+  const shorter = a.length > b.length ? b : a;
+  return shorter.length >= 2 && longer.length === shorter.length + 1
+    && shorter.every((word, index) => word === longer[index + 1]);
 }
 
 function collectMarketMovements(items) {
@@ -48,16 +70,23 @@ function collectMarketMovements(items) {
       : item.market ? [{ ...item.market, player: item.market.player || null, type: item.market.type || "" }] : [];
     for (const movement of movements) {
       if (!["arrival", "departure", "renewal", "negotiation"].includes(movement.direction)) continue;
-      const playerKey = String(movement.player || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-      const identity = playerKey ? "player:" + playerKey + ":" + movement.direction : "story:" + (item.id || item.url || item.title);
-      const existing = grouped.get(identity);
+      const hasPlayer = Boolean(String(movement.player || "").trim());
+      if (hasPlayer && !validMarketPlayer(movement.player)) continue;
+      const existing = hasPlayer
+        ? [...grouped.values()].find(entry => entry.movement.player && sameMarketPlayer(entry.movement.player, movement.player))
+        : null;
       if (!existing) {
+        const identity = hasPlayer ? "player:" + marketPlayerWords(movement.player).join(" ") : "story:" + (item.id || item.url || item.title);
         grouped.set(identity, { item, movement: { ...movement }, sources: [item] });
         continue;
       }
       if (sourcesNotAlreadyIncluded(existing.sources, item)) existing.sources.push(item);
+      const canonicalName = marketPlayerWords(existing.movement.player).length <= marketPlayerWords(movement.player).length
+        ? existing.movement.player : movement.player;
       if ((marketStagePriority[movement.stage] || 0) > (marketStagePriority[existing.movement.stage] || 0)) {
-        existing.movement.stage = movement.stage;
+        existing.movement = { ...movement, player: canonicalName };
+      } else {
+        existing.movement.player = canonicalName;
       }
       if (!existing.movement.type && movement.type) existing.movement.type = movement.type;
     }
@@ -99,7 +128,10 @@ export function renderNewsPortal(payload, selectedCategory = "Todas") {
   const [lead, ...following] = filtered;
   const secondary = following.slice(0, 4);
   const latest = following.slice(4, 24);
-  const marketMovements = collectMarketMovements(filtered);
+  const selectedMovements = collectMarketMovements(all);
+  const marketMovements = selectedCategory === "Todas"
+    ? selectedMovements
+    : selectedMovements.filter(entry => entry.sources.some(source => source.category === selectedCategory));
   const arrivals = marketMovements.filter(entry => entry.movement.direction === "arrival").slice(0, 6);
   const departures = marketMovements.filter(entry => entry.movement.direction === "departure").slice(0, 6);
   const negotiations = marketMovements.filter(entry => ["renewal", "negotiation"].includes(entry.movement.direction)).slice(0, 6);
